@@ -217,6 +217,16 @@ module.exports = async function () {
   await fall('ÄK-NP02', 'Lehrer-Programm: Tests öffnen das angehängte Bild mit Pillow und numpy', '4', () => p.evaluate(async (q) => {
     const l = window.SMU_PYRUN.neu(), e = await window.SMU.pyPruefen(q, q.py.muster, l.lauf); l.stopp(); return String(e.punkte);
   }, npFrage()));
+  await fall('ÄK-NP04', 'Fehlermeldung: ohne Zeilen des Programms, mit Codezeile und ^^^, auch in importierten Dateien und bei Syntaxfehlern', 'true|false|true|true|true|true|true', () => p.evaluate(async () => {
+    const l = window.SMU_PYRUN.neu(), N = String.fromCharCode(10);
+    const a = await l.lauf({ 'hilfe.py': 'def teile(x):' + N + '    return 1 / x' + N }, ['from hilfe import teile', 'x = 1', 'print(teile(x - 1))'].join(N), true);
+    const b = await l.lauf({}, 'y = (1,' + N, true);
+    l.stopp();
+    const t = a.ausgabe;
+    return [/^Traceback/.test(t), /<exec>|_smu_lauf|\/tmp\/smu/.test(t), /File "main\.py", line 3/.test(t) && /print\(teile\(x - 1\)\)/.test(t),
+      /File "hilfe\.py", line 2/.test(t) && /return 1 \/ x/.test(t), /\^/.test(t), /ZeroDivisionError/.test(t),
+      /main\.py/.test(b.ausgabe) && /SyntaxError/.test(b.ausgabe) && !/<exec>/.test(b.ausgabe)].join('|');
+  }));
   await fall('ÄK-NP03', 'Schüler-Datei: Bild im Dateibaum, Ausführen zeigt Text und zeige()-Bilder in der richtigen Reihenfolge', 'true|true|PRE,CANVAS,MITTE,CANVAS|4,3|255,0,0,255|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [npFrage()] }));
     const code = 'import numpy as np\nfrom PIL import Image\nb = np.array(Image.open("rot.png").convert("RGB"))\nprint("VOR", b.shape)\nzeige(b)\nprint("MITTE")\nzeige(b[..., 0] > 100)\n';
