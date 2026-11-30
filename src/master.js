@@ -105,7 +105,7 @@
       if (k === 'questions' || k === 'grading' || raw[k] === undefined || raw[k] === null) return;
       d[k] = typeof d[k] === 'string' ? String(raw[k]) : typeof d[k] === 'number' ? (Number(raw[k]) || 0) : !!raw[k];
     });
-    if (['voll', 'ohne', 'quittung'].indexOf(d.pdfMode) < 0) d.pdfMode = 'voll';
+    if (['voll', 'punkte', 'ohne', 'quittung'].indexOf(d.pdfMode) < 0) d.pdfMode = 'voll';
     d.questions = raw.questions;
     var g = raw.grading;
     if (g && Array.isArray(g.thresholds) && g.thresholds.length === 4) d.grading = { on: !!g.on, thresholds: g.thresholds.map(Number) };
@@ -208,6 +208,7 @@
         h('div', { class: 'feld' }, [h('span', { class: 'etikett', id: 'pdf-stufe-t', text: 'PDF für Schüler' }),
           h('div', { class: 'schalter', role: 'radiogroup', 'aria-labelledby': 'pdf-stufe-t', id: 'pdf-stufe' }, [
             ['voll', 'Vollständig: Antworten mit ✓/✗ und Punkten je Frage', 'pdf-voll'],
+            ['punkte', 'Nur Punkte: Punkte je Frage und Note, ohne Angabe, Antworten und Lösungen', 'pdf-punkte'],
             ['ohne', 'Ohne Bewertung: nur die eigenen Antworten', 'pdf-ohne'],
             ['quittung', 'Nur Abgabebestätigung: Gesamtpunkte, keine Antworten', 'pdf-quittung']].map(function (o) {
             return h('label', { class: 'haken' }, [h('input', { type: 'radio', name: 'pdf-stufe', id: o[2], checked: D.pdfMode === o[0], onchange: function () { D.pdfMode = o[0]; persist(); } }), h('span', { text: o[1] })]);

@@ -825,11 +825,17 @@
   var PY_OFFEN = 'Programmieraufgaben bewertet die Lehrkraft. Ihre Punkte sind hier noch nicht enthalten.';
   /* Wie viel das Schüler-PDF (und die Ergebnisseite) zeigt:
      voll     = Antworten mit ✓/✗, Punkten je Frage und (falls eingestellt) Lösungen
+     punkte   = je Frage nur Titel, ✓/✗ und Punkte, dazu Summe und Note: keine Angabe, keine Antworten, keine Lösungen
      ohne     = nur die eigenen Antworten, ohne Bewertung je Frage: Raten und früh Abgeben verrät nichts
      quittung = nur Name, Zeiten, Gesamtpunkte und Protokoll. Die Antworten stecken unsichtbar in den Prüfdaten,
                 die Lehrkraft sieht die Einzelauswertung unter „Abgaben prüfen“. */
-  function stufe() { return M.pdfMode === 'ohne' || M.pdfMode === 'quittung' ? M.pdfMode : 'voll'; }
-  function bewertet() { return stufe() === 'voll'; }
+  function stufe() { return ['punkte', 'ohne', 'quittung'].indexOf(M.pdfMode) >= 0 ? M.pdfMode : 'voll'; }
+  function bewertet() { return stufe() === 'voll' || stufe() === 'punkte'; }
+  /* Kurztitel einer Frage für „nur Punkte“: die erste Zeile des Fragetexts */
+  function kurztitel(q) {
+    var t = C.promptText(q).split('\n').map(function (s) { return s.trim(); }).filter(Boolean)[0] || '';
+    return t.length > 90 ? t.slice(0, 88) + ' …' : t;
+  }
 
   function viewDone() {
     clear();
@@ -841,8 +847,15 @@
       S.auto ? h('div', { class: 'hinweis', text: 'Die Zeit ist abgelaufen, der Test wurde automatisch abgegeben.' }) : null
     ];
     var mit = bewertet();
+    var nurPunkte = stufe() === 'punkte';
     var rows = r.rows.map(function (x, i) {
       var q = x.q;
+      if (nurPunkte) return h('section', { class: 'posten nur-punkte', 'aria-label': 'Frage ' + (i + 1) }, [
+        h('div', { class: 'rand' }, [h('span', { class: 'nr', text: (i + 1) + '.' }),
+          h('span', { class: 'erreicht', text: x.status === 'offen' ? '?' : C.fmt(x.earned) }), h('span', { class: 'pkt', text: 'von ' + C.fmt(x.max) })]),
+        h('div', { class: 'inhalt' }, [h('div', { class: 'zeile', style: 'flex-wrap:nowrap;align-items:flex-start' }, [
+          h('span', { class: 'mark ' + x.status, 'aria-label': MARK_LABEL[x.status], text: MARK[x.status] }),
+          h('span', { class: 'frage', text: kurztitel(q) })])])]);
       return h('section', { class: 'posten', 'aria-label': 'Frage ' + (i + 1) }, [
         h('div', { class: 'rand' }, [h('span', { class: 'nr', text: (i + 1) + '.' }),
           mit ? h('span', { class: 'erreicht', text: x.status === 'offen' ? '?' : C.fmt(x.earned) }) : null,
@@ -1094,6 +1107,11 @@
       if (mit) { font('bold', 10.5, m[1]); doc.text(m[0], L + 8, y); }
       if (mit) { font('bold', 10.5, RED); doc.text((x.status === 'offen' ? '?' : C.fmt(x.earned)) + ' / ' + C.fmt(x.max) + ' P.', R, y, { align: 'right' }); }
       else { font('normal', 10.5, GREY); doc.text(C.fmt(x.max) + ' P.', R, y, { align: 'right' }); }
+      if (stufe() === 'punkte') { /* nur Titel und Punkte: keine Angabe, keine Antwort, keine Lösung */
+        font('bold', 10.5); lines(kurztitel(x.q), W - 36, L + 14, 10.5);
+        y += 1.5;
+        return;
+      }
       font('bold', 10.5); lines(prompt, W - 36, L + 14, 10.5);
       if (x.q.image) {
         var iw = W - 14, ih = iw * x.q.image.h / x.q.image.w;

@@ -276,6 +276,25 @@ module.exports = async function () {
     await m.close();
     return [punkte, /Note \d/.test(info) ? 'Note' : info, /Programmieraufgaben/.test(info), status, nach.earned, nach.hinweise.length].join('|');
   });
+  await fall('ÄK-PY18', 'PDF „Nur Punkte“: Titel und Punkte je Frage, Note, aber kein Code, keine Antwort und keine Lösung', '2|0|0|true|true|false|false|false', async () => {
+    const fs = require('fs'), path = require('path');
+    const m = await master(ctx, basis({ pdfMode: 'punkte', showSolutions: true, grading: { on: true, thresholds: [88, 75, 63, 50] },
+      questions: [basis().questions[0], codeFrage({ vervoll: false })] }));
+    const [html] = await erzeugt(m); await m.close();
+    const datei = path.join(H.TMP, 'py18.html'); fs.writeFileSync(datei, html);
+    const s = await H.schueler(ctx, datei);
+    await s.fill('#a-q1', 'falsch');
+    await s.locator('#a-qc .cm-content').evaluate((el, t) => { const v = window.SMU_EDITOR.finde(el); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, 'def verdopple(x):\n    return x * 2  # ZZCODE\n');
+    await s.waitForTimeout(400);
+    const dl = s.waitForEvent('download', { timeout: 120000 });
+    await s.locator('.leiste button').click(); await s.click('#jetzt-abgeben');
+    const pdf = path.join(H.TMP, 'py18.pdf'); await (await dl).saveAs(pdf);
+    const seite = await s.locator('main').textContent();
+    const r = [await s.locator('.posten.nur-punkte').count(), await s.locator('.py-code').count(), await s.locator('.antwort').count()];
+    await s.close();
+    const t = H.pdfText(pdf);
+    return r.concat([/Verdoppeln/.test(t) && /4 \/ 4 P\./.test(t), /Note \d/.test(t), /ZZCODE|Deine Antwort|Richtig wäre/.test(t), /ZZCODE|Richtig wäre/.test(seite), /verdopple\(2\)/.test(t)]).join('|');
+  });
   await fall('ÄK-MD01', 'Markdown im Fragetext: Überschrift, fett, Code, Liste und gefärbter Python-Block; __init__ bleibt', 'Verdoppeln|verdopple(x)|verdopple(2),__init__|2|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false })] }));
     const t = f.locator('.frage.md').first();
