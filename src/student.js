@@ -776,7 +776,10 @@
 
   /* Python-Aufgaben, deren Tests in der Schüler-Datei stecken („Punkte zeigen“): Sie werden bei der Abgabe bewertet.
      Die anderen bewertet die Lehrkraft unter „Abgaben prüfen“. Dort wird auch nachgerechnet. */
-  function pyBeiAbgabe() { return window.SMU_PYRUN ? Q.filter(function (q) { return q.type === 'python' && q.py.punkteZeigen; }) : []; }
+  function pyBeiAbgabe() {
+    /* Code-Aufgabe: Tests und Kennzeichen dabei. Unit-Test-Aufgabe: Reparatur und Mutanten sind nur mit „Punkte zeigen“ dabei. */
+    return window.SMU_PYRUN ? Q.filter(function (q) { return q.type === 'python' && (C.pyArt(q) === 'code' ? q.py.punkteZeigen && q.py.tests : q.py.fix !== undefined); }) : [];
+  }
   function pyFehlt() { return pyBeiAbgabe().filter(function (q) { return !(S.pyPunkte && typeof S.pyPunkte[q.id] === 'number'); }); }
   function pyAuswerten(fragen) {
     S.pyPunkte = S.pyPunkte || {};

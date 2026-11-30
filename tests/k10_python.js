@@ -295,6 +295,24 @@ module.exports = async function () {
     const t = H.pdfText(pdf);
     return r.concat([/Verdoppeln/.test(t) && /4 \/ 4 P\./.test(t), /Note \d/.test(t), /ZZCODE|Deine Antwort|Richtig wäre/.test(t), /ZZCODE|Richtig wäre/.test(seite), /verdopple\(2\)/.test(t)]).join('|');
   });
+  await fall('ÄK-PY19', 'Abgabe bei „Unit-Test schreiben“: wird auch bei der Abgabe bewertet, Punkte im PDF und beim Nachrechnen gleich', '4 von 4|echt|4|0', async () => {
+    const fs = require('fs'), path = require('path');
+    const m = await master(ctx, basis({ pdfMode: 'punkte', questions: [frage()] }));
+    const [html, , kontrolle] = await erzeugt(m);
+    const datei = path.join(H.TMP, 'py19.html'); fs.writeFileSync(datei, html);
+    const s = await H.schueler(ctx, datei);
+    await s.locator('#a-qp .cm-content').evaluate((el, t) => { const v = window.SMU_EDITOR.finde(el); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, TEST([1, 2, 3]));
+    await s.waitForTimeout(400);
+    const dl = s.waitForEvent('download', { timeout: 120000 });
+    await s.locator('.leiste button').click(); await s.click('#jetzt-abgeben');
+    const pdf = path.join(H.TMP, 'py19.pdf'); await (await dl).saveAs(pdf);
+    const punkte = (await s.locator('.note-hand').textContent()).replace(/\s+/g, ' ').trim();
+    await s.close();
+    const K = JSON.parse(kontrolle), r = C.pruefen(new Uint8Array(fs.readFileSync(pdf)), K), status = r.status;
+    const nach = await m.evaluate(async ([r, K]) => window.SMU.pythonNachtragen(r, K, window.SMU_PYRUN.neu), [r, K]);
+    await m.close();
+    return [punkte, status, nach.earned, nach.hinweise.length].join('|');
+  });
   await fall('ÄK-MD01', 'Markdown im Fragetext: Überschrift, fett, Code, Liste und gefärbter Python-Block; __init__ bleibt', 'Verdoppeln|verdopple(x)|verdopple(2),__init__|2|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false })] }));
     const t = f.locator('.frage.md').first();
