@@ -684,7 +684,15 @@
     if (P.fp !== K.fp) { r.status = 'veraendert'; r.hinweise.push('Die Schüler-Datei wurde vor oder während des Tests verändert.'); }
     r.grading = K.grading;
     var e = bewerte(r, K, P), m = r.max;
-    if (!P.shown || P.shown.earned !== e || P.shown.max !== m) { r.status = 'veraendert'; r.hinweise.push('Die angezeigten Punkte (' + fmt(P.shown ? P.shown.earned : 0) + ') stimmen nicht mit den nachgerechneten überein.'); }
+    /* Python-Punkte, die die Schüler-Datei bei der Abgabe selbst gerechnet hat, stecken in den angezeigten Punkten.
+       Verbindlich sind die von pythonNachtragen, die Abweichung meldet es dort. */
+    r.pyAngezeigt = {};
+    var pyA = (r.fragen || []).reduce(function (s, f) {
+      var v = P.py && P.py[f.id];
+      if (f.type !== 'python' || f.status !== 'offen' || typeof v !== 'number') return s;
+      r.pyAngezeigt[f.id] = v; return s + v;
+    }, 0);
+    if (!P.shown || Math.abs(P.shown.earned - e - pyA) > 1e-9 || P.shown.max !== m) { r.status = 'veraendert'; r.hinweise.push('Die angezeigten Punkte (' + fmt(P.shown ? P.shown.earned : 0) + ') stimmen nicht mit den nachgerechneten überein.'); }
     r.dauer = P.submittedAt - P.startedAt;
     if (!(r.dauer <= K.minutes * 60000 + 5000)) { r.hinweise.push('Die Bearbeitungszeit liegt über der erlaubten Zeit.'); if (r.status === 'echt') r.status = 'auffaellig'; }
     if (!(r.dauer >= 0)) { r.status = 'veraendert'; r.hinweise.push('Die Zeitangaben sind unmöglich.'); }
@@ -701,6 +709,8 @@
         var q = K.questions.filter(function (x) { return x.id === f.id; })[0];
         return pyPruefen(q, String(f.antwort), l.lauf).then(function (e) {
           f.py = e; f.earned = e.punkte; f.status = e.punkte >= f.max ? 'full' : e.punkte > 0 ? 'partial' : 'wrong';
+          var alt = r.pyAngezeigt && r.pyAngezeigt[f.id];
+          if (typeof alt === 'number' && Math.abs(alt - e.punkte) > 1e-9) r.hinweise.push('Frage ' + (r.fragen.indexOf(f) + 1) + ' (Python): Im Schüler-PDF standen ' + fmt(alt) + ' Punkte, nachgerechnet sind es ' + fmt(e.punkte) + '. Es gilt der nachgerechnete Wert.');
         });
       });
     }, Promise.resolve()).then(function () {

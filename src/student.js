@@ -771,18 +771,53 @@
     document.body.classList.remove('einzeln');
     if (U) U.schliessen(null);
     save();
-    viewDone();
-    /* Das PDF wird sofort angeboten; der Knopf bleibt für den Fall, dass der Browser es blockiert. */
-    setTimeout(function () { pdfNow(); }, 300);
+    abschluss(true);
+  }
+
+  /* Python-Aufgaben, deren Tests in der Schüler-Datei stecken („Punkte zeigen“): Sie werden bei der Abgabe bewertet.
+     Die anderen bewertet die Lehrkraft unter „Abgaben prüfen“. Dort wird auch nachgerechnet. */
+  function pyBeiAbgabe() { return window.SMU_PYRUN ? Q.filter(function (q) { return q.type === 'python' && q.py.punkteZeigen; }) : []; }
+  function pyFehlt() { return pyBeiAbgabe().filter(function (q) { return !(S.pyPunkte && typeof S.pyPunkte[q.id] === 'number'); }); }
+  function pyAuswerten(fragen) {
+    S.pyPunkte = S.pyPunkte || {};
+    var l = window.SMU_PYRUN.neu(); /* frisches Python, wie beim Nachrechnen der Lehrkraft */
+    return fragen.reduce(function (kette, q) {
+      return kette.then(function () {
+        var a = S.answers[q.id];
+        if (!C.isAnswered(q, a)) { S.pyPunkte[q.id] = 0; return; }
+        return C.pyPruefen(q, String(a), l.lauf).then(function (e) { S.pyPunkte[q.id] = e.punkte; });
+      });
+    }, Promise.resolve()).catch(function () {}).then(function () { l.stopp(); save(); });
+  }
+  /* Nach der Abgabe (und nach Neuladen): erst Python bewerten, dann Ergebnis und PDF */
+  function abschluss(pdf) {
+    var weiter = function () {
+      viewDone();
+      /* Das PDF wird sofort angeboten; der Knopf bleibt für den Fall, dass der Browser es blockiert. */
+      if (pdf) setTimeout(function () { pdfNow(); }, 300);
+    };
+    var fehlt = pyFehlt();
+    if (!fehlt.length) return weiter();
+    clear();
+    app.append(h('main', { class: 'seite' }, [kopf(), h('div', { class: 'blatt' }, [
+      h('h2', { text: 'Abgegeben' }),
+      h('p', { class: 'hinweis', role: 'status', id: 'py-auswertung', text: 'Deine Programmieraufgaben werden ausgewertet. Das dauert einige Sekunden …' })])]));
+    pyAuswerten(fehlt).then(weiter);
   }
 
   function results() {
-    var rows = byOrder().map(function (q) { var g = C.gradeRevealed(q, S.answers[q.id], S.revealed); g.q = q; return g; });
+    var rows = byOrder().map(function (q) {
+      var g = C.gradeRevealed(q, S.answers[q.id], S.revealed);
+      if (g.status === 'offen' && S.pyPunkte && typeof S.pyPunkte[q.id] === 'number') {
+        g.earned = S.pyPunkte[q.id]; g.status = g.earned >= g.max ? 'full' : g.earned > 0 ? 'partial' : 'wrong';
+      }
+      g.q = q; return g;
+    });
     var earned = rows.reduce(function (s, r) { return s + r.earned; }, 0);
     var max = rows.reduce(function (s, r) { return s + r.max; }, 0);
     var pct = max ? Math.floor(earned / max * 1000 + 1e-6) / 10 : 0; /* nie aufrunden, sonst kippt die Note an der Grenze */
-    var offen = Q.some(function (q) { return q.type === 'python'; }); /* dann gibt es noch keine Note */
-    var sofort = rows.reduce(function (s, r) { return s + (r.q.type === 'python' ? 0 : r.max); }, 0); /* Punkte, die jetzt schon feststehen können */
+    var offen = rows.some(function (r) { return r.status === 'offen'; }); /* dann gibt es noch keine Note */
+    var sofort = rows.reduce(function (s, r) { return s + (r.status === 'offen' ? 0 : r.max); }, 0); /* Punkte, die jetzt schon feststehen können */
     return { rows: rows, earned: earned, max: max, pct: pct, offen: offen, sofort: sofort, note: offen ? null : C.gradeLabel(pct, M.grading) };
   }
   var MARK = { full: '✓', partial: '±', wrong: '✗', empty: '✗', revealed: '–', offen: '?' };
@@ -1130,7 +1165,7 @@
     if (!SECRET) { doc.save(name); return Promise.resolve(null); }
     /* Prüfdaten: alle Rohdaten und zwei Signaturen. Sie liegen in einem eigenen PDF-Objekt und bleiben beim Lesen unsichtbar. */
     var pruef = C.b64Text(JSON.stringify({ v: 1, test: M.id, fp: selfPrint(), first: S.first, last: S.last, cls: S.cls, startedAt: S.startedAt,
-      submittedAt: S.submittedAt, auto: !!S.auto, answers: S.answers, revealed: S.revealed || {}, log: S.log || [], shown: { earned: r.earned, max: r.max, pct: r.pct } }));
+      submittedAt: S.submittedAt, auto: !!S.auto, answers: S.answers, revealed: S.revealed || {}, log: S.log || [], py: S.pyPunkte || {}, shown: { earned: r.earned, max: r.max, pct: r.pct } }));
     var block = C.pruefBlock(pruef, C.hmac(SECRET, pruef));
     doc.internal.events.subscribe('postPutResources', function () {
       doc.internal.newObject();
@@ -1723,7 +1758,7 @@
           logE('reload', weg > 3000 ? 'Fenster geschlossen oder Seite verlassen, nach ' + mmss(weg / 1000) + ' min wieder geöffnet'
             : 'Seite neu geladen');
         }
-        if (S.phase === 'done') viewDone();
+        if (S.phase === 'done') abschluss(pyFehlt().length > 0); /* Neu geladen, während Python noch rechnete: danach das PDF anbieten */
         else if (Date.now() >= S.endsAt) { submit(true); }
         else viewTest();
         return;
