@@ -115,3 +115,18 @@ table.einzel .loesung { color: var(--gruen); font-size: 13px; }
   .druck-schueler h2 { margin: 0 0 4px; }
   table.einzel { font-size: 11px; }
 }
+/* Python-Aufgabe im Editor und beim Prüfen */
+textarea.code-feld, .py-code, .py-aus { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 13px; line-height: 1.4; tab-size: 4; }
+.werk textarea.code-feld { white-space: pre; overflow: auto; field-sizing: fixed; min-height: 8em; }
+.mutant { display: grid; gap: 4px; margin-bottom: 10px; }
+.mutant .zeile { flex-wrap: nowrap; }
+.mutant .zeile input { flex: 1 1 auto; }
+.md-vorschau { border: 1px dashed var(--linie); border-radius: 4px; padding: 10px 12px; font-size: 16px; }
+.md-vorschau::before { content: 'Vorschau'; display: block; margin-bottom: 6px; font-size: 12px; color: var(--leise); }
+.py-details summary { cursor: pointer; color: var(--leise); font-size: 13px; }
+.py-pruefung .gut { color: var(--gruen); font-weight: 700; }
+.py-pruefung .schlecht { color: var(--rot); font-weight: 700; }
+.py-code, .py-aus { margin: 4px 0; padding: 8px 10px; background: var(--feld); border: 1px solid var(--linie); border-radius: 4px; max-height: 320px; overflow: auto; white-space: pre; }
+.py-urteil { font-size: 13px; font-weight: 700; }
+.einzel .py-code { max-width: 52em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.einzel tr td:nth-child(2) { min-width: 16em; }

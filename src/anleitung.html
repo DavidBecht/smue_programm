@@ -41,10 +41,21 @@
         <tr><td>Mehrere richtige Antworten</td><td>Sie kreuzen beliebig viele an.</td><td>Teilpunkte: Richtige zählen, falsch Angekreuzte ziehen ab, mindestens 0 Punkte.</td></tr>
         <tr><td>Richtig oder falsch</td><td>Sie beurteilen eine Aussage.</td><td>Alle Punkte oder keine.</td></tr>
         <tr><td>Lückentext</td><td>Sie füllen Lücken aus oder wählen aus einer Liste.</td><td>Die Punkte werden gleichmäßig auf die Lücken verteilt.</td></tr>
+        <tr><td>Python</td><td>Sie schreiben Code in einer kleinen IDE und führen ihn im Browser aus.</td><td>Code: Anteil deiner Tests, die bestehen. Unit-Test: rot am Fehler, grün an der Reparatur, Abzug je übersehenem Mutanten.</td></tr>
         <tr><td>Tabelle ausfüllen</td><td>Sie füllen die gelben Zellen einer Tabelle aus, frei oder mit Auswahl.</td><td>Die Punkte werden gleichmäßig auf die Zellen verteilt.</td></tr>
       </tbody>
     </table></div>
     <p>Teilpunkte werden auf halbe Punkte gerundet. Volle Punkte gibt es nur, wenn alles stimmt.</p>
+
+    <h3>Fragetext formatieren (Markdown)</h3>
+    <p>Mit „Text mit Markdown formatieren“ (bei neuen Fragen an, beim Lückentext nicht verfügbar) wird der Fragetext formatiert. Unter dem Textfeld steht eine Vorschau.</p>
+    <ul>
+      <li><code>**fett**</code>, <code>*kursiv*</code>, <code>`Code`</code></li>
+      <li>Listen mit <code>-</code> oder <code>1.</code> am Zeilenanfang, Überschriften mit <code>#</code>, Zitate mit <code>&gt;</code>, eine Linie mit <code>---</code></li>
+      <li>Codeblöcke zwischen zwei Zeilen <code>```</code> (mit <code>```python</code> in Python-Aufgaben farbig)</li>
+      <li>Tabellen: Zeilen mit <code>| A | B |</code>, darunter <code>|---|---|</code></li>
+    </ul>
+    <p>Jeder Zeilenumbruch bleibt erhalten. Unterstriche sind kein Markdown, <code>__init__</code> bleibt also stehen. Ein <code>\</code> vor einem Zeichen nimmt ihm die Bedeutung, etwa <code>\*</code>. HTML wird nicht ausgeführt, sondern als Text gezeigt. Im PDF steht der Text ohne Formatierung.</p>
 
     <h3>Lückentext schreiben</h3>
     <div class="tabelle"><table>
@@ -96,6 +107,36 @@
       <li>Unter „Auswahl für Schüler“ steht bei Wahrheitstabellen <code>0, 1</code>. Dann wählen Schüler statt zu tippen. Lass das Feld leer für freie Eingabe.</li>
     </ol>
     <p>In der Auswertung sehen Schüler die Tabelle mit grünen und roten Zellen, bei falschen Zellen mit der Lösung, wenn Lösungen gezeigt werden.</p>
+
+    <h3>Python: Code schreiben oder Unit-Test schreiben</h3>
+    <p>Python läuft im Browser, ganz ohne Internet und Installation. Der erste Start dauert einige Sekunden, ein Lauf wird nach 10 Sekunden abgebrochen. <code>input()</code> gibt es nicht (keine Tastatureingabe), Werte kommen als Parameter. Eine Python-Aufgabe hat eine von zwei Arten:</p>
+
+    <h4>Code schreiben, deine Tests prüfen ihn</h4>
+    <p>Die Schüler schreiben Code in ihre Datei (voreingestellt <code>loesung.py</code>) und führen ihn mit „▶ Ausführen“ aus. Sie sehen die Ausgabe von <code>print</code>. Gibt es keine weiteren Dateien, ist die Aufgabe eine einfache Code-Zelle ohne Dateibaum.</p>
+    <ul>
+      <li><b>Vorlage</b>: steht zu Beginn in der Datei der Schüler, darf leer sein.</li>
+      <li><b>Weitere Dateien</b> (optional): Code, den die Schüler lesen und verwenden, aber nicht ändern.</li>
+      <li><b>Tests</b>: eine Datei mit <code>unittest</code>, die den Code der Schüler importiert, z. B. <code>from loesung import ist_schaltjahr</code>.</li>
+      <li><b>Tests für Schüler sichtbar</b>: Dann steht die Testdatei zum Lesen im Dateibaum und die volle Ausgabe der Tests unter der Ausgabe.</li>
+      <li><b>Nach dem Ausführen zeigen …</b>: Schüler sehen, wie viele Tests bestehen und wie viele Punkte das gibt. Die Tests kommen dafür versiegelt in die Schüler-Datei. Unsichtbar und ohne diese Option stecken die Tests nur in der Kontrolldatei.</li>
+      <li><b>Musterlösung</b>: „Aufgabe testen“ prüft, ob sie alle Tests besteht und ob die Vorlage allein schon Punkte bekommt.</li>
+    </ul>
+    <p><b>Punkte:</b> Anteil der bestandenen Tests, volle Punkte nur, wenn alle bestehen. Viele kleine Testmethoden geben feinere Teilpunkte als eine große. Lässt sich der Code nicht laden (z. B. Syntaxfehler), gibt es 0 Punkte. Testklassen im Code der Schüler zählen nicht mit.</p>
+
+    <h4>Unit-Test schreiben</h4>
+    <p>Die Schüler sehen Programmcode mit einem Fehler, schreiben dazu einen Test mit <code>unittest</code> und führen ihn mit „▶ Test ausführen“ aus.</p>
+    <p>Die Aufgabe sieht aus wie eine kleine IDE: rechts der Dateibaum, oben Tabs, unten die Ausgabe. Ändern lässt sich nur <code>test.py</code>. Mit „Nebeneinander“ stehen Programmcode und Test gleichzeitig da. Beim Tippen erscheinen Vorschläge (Strg+Leertaste holt sie von Hand, Eingabe oder Tab übernimmt sie). Für Prüfungen kannst du sie je Frage abschalten.</p>
+    <p>Im Editor trägst du ein:</p>
+    <ul>
+      <li><b>Programmcode mit Fehler</b> und <b>Vorlage für den Test</b>: sehen die Schüler.</li>
+      <li><b>Reparierte Dateien</b> und <b>Mutanten</b> (halbe Reparaturen): damit wird bewertet. Ob sie auch in der Schüler-Datei stecken, bestimmt „Punkte nach dem Ausführen zeigen“.</li>
+      <li><b>Musterlösung</b>: Mit „Aufgabe testen“ prüfst du, ob sie rot und grün wird und jeden Mutanten entlarvt.</li>
+    </ul>
+    <p>Mehrere Dateien stehen in einem Feld, jede beginnt mit <code># === datei: ordner/name.py ===</code>.</p>
+    <p><b>Punkte:</b> Der Test eines Schülers muss am fehlerhaften Code rot und an der Reparatur grün sein, sonst gibt es 0. Jeder übersehene Mutant kostet seinen Anteil. Verbindlich bewertet wird unter „Abgaben prüfen“. Auf der Seite nach der Abgabe und im PDF stehen für diese Aufgaben noch keine Punkte und keine Note.</p>
+    <p><b>Punkte nach dem Ausführen zeigen</b> (voreingestellt an): Schüler sehen bei jedem Lauf, wie viele Punkte ihr Test bringen würde. Dafür kommen Reparatur und Mutanten versiegelt in die Schüler-Datei. Das ist wie bei den Lösungen der anderen Fragen eine Hürde und kein sicherer Schutz: Wer sich auskennt, kann sie auslesen. Für Prüfungen, bei denen das zählt, schaltest du die Option aus.</p>
+    <p><b>Parameterhilfe:</b> In den Klammern eines Aufrufs zeigt der Editor die Parameter (zusammen mit den Vorschlägen abschaltbar). <b>Kopieren:</b> Auch bei gesperrter Zwischenablage darf Code aus der Aufgabe und aus dem eigenen Test in den eigenen Test eingefügt werden, Text von außen nicht.</p>
+    <p class="hinweis">Lies die Abgaben trotzdem: Wer sich mit Python gut auskennt, kann ein automatisches Ergebnis austricksen, zum Beispiel indem ein Test den Quelltext vergleicht, statt das Verhalten zu prüfen, oder indem Code <code>unittest</code> verändert.</p>
 
     <h3>Bilder einfügen</h3>
     <p>Jede Frage kann ein Bild haben. Klicke bei der Frage auf „Bild hinzufügen“, ziehe das Bild in die Frage oder setze den Cursor in die Frage und füge es mit Strg+V ein. Möglich sind JPG, PNG, GIF und WebP bis 25 MB.</p>

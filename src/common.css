@@ -87,6 +87,23 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-
 .rand .pkt { font-size: 13px; color: var(--leise); line-height: 1.25; }
 .inhalt { padding: 16px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .frage { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; }
+/* Fragetext mit Markdown */
+.frage.md { white-space: normal; line-height: 1.5; }
+.frage.md > * { margin: 0 0 .6em; }
+.frage.md > :last-child { margin-bottom: 0; }
+.frage.md .md-kopf { font-size: 1.08em; margin: .9em 0 .35em; line-height: 1.3; }
+.frage.md > .md-kopf:first-child { margin-top: 0; }
+.frage.md ul, .frage.md ol { padding-left: 1.5em; }
+.frage.md li { margin: .15em 0; }
+.frage.md code { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .86em; background: var(--feld); border: 1px solid var(--linie); border-radius: 3px; padding: 0 .25em; overflow-wrap: anywhere; }
+.frage.md pre.md-code { white-space: pre; overflow: auto; max-width: 100%; padding: 8px 12px; background: var(--feld); border: 1px solid var(--linie); border-radius: 4px; font-size: 15px; line-height: 1.45; tab-size: 4; }
+.frage.md pre.md-code code { background: none; border: 0; padding: 0; font-size: inherit; overflow-wrap: normal; }
+.frage.md blockquote { border-left: 3px solid var(--linie); padding-left: 12px; color: var(--leise); }
+.frage.md .md-tabelle { overflow-x: auto; }
+.frage.md table { border-collapse: collapse; }
+.frage.md th, .frage.md td { border: 1px solid var(--linie); padding: 4px 10px; text-align: left; vertical-align: top; }
+.frage.md th { background: var(--feld); }
+.frage.md hr { border: 0; border-top: 1px solid var(--linie); }
 @media (max-width: 480px) {
   .posten { grid-template-columns: 46px minmax(0, 1fr); }
   .rand { padding-right: 6px; }

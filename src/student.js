@@ -369,7 +369,7 @@
     showCheck(q); refreshChecks();
   }
   function checkRow(q, n) {
-    if (!M.checks && !M.reveal) return [];
+    if ((!M.checks && !M.reveal) || q.type === 'python') return []; /* Python-Aufgaben prüft der eigene Ausführen-Knopf */
     return [h('div', { class: 'pruefzeile' }, [
       M.checks ? h('button', { class: 'btn klein', type: 'button', id: 'pruef-' + q.id, title: M.checks.mode === 'frage' ? 'Prüft deine Antwort. Diese Prüfungen gelten nur für diese Frage.' : 'Prüft deine Antwort. Alle Fragen teilen sich diese Prüfungen.', onclick: function () { runCheck(q, n); } }) : null,
       M.checks ? h('span', { class: 'pruef-ergebnis', id: 'pruef-msg-' + q.id, role: 'status' }) : null,
@@ -429,29 +429,172 @@
       })));
   }
 
+  /* ---------- Python-Aufgabe wie in einer IDE: Dateibaum, Tabs, Editor, Ausgabe ---------- */
+  var pyLauf = null, pyHilfe = null;
+  function laeufer() { return pyLauf || (pyLauf = window.SMU_PYRUN.neu()); }
+  function vorschlaege() { return pyHilfe || (pyHilfe = window.SMU_PYRUN.neu()); } /* eigener Läufer, ein hängender Test blockiert ihn nicht */
+  /* Fragetext: mit Markdown als formatierter Block, sonst wie bisher als Text */
+  function frageEl(q, klasse, stil) {
+    var a = { class: 'frage' + (klasse ? ' ' + klasse : '') };
+    if (stil) a.style = stil;
+    if (q.md && q.type !== 'cloze') {
+      a.class += ' md';
+      return h('div', a, C.mdDom(q.prompt, window.SMU_EDITOR && window.SMU_EDITOR.faerben));
+    }
+    a.text = q.type === 'cloze' ? q.prompt.replace(/\{[^{}]*\}/g, '_____') : q.prompt;
+    return h('p', a);
+  }
+  function baum(namen, eigene, waehlen) {
+    var wurzel = {};
+    namen.forEach(function (name) {
+      var teile = name.split('/'), k = wurzel;
+      teile.slice(0, -1).forEach(function (t) { k = k[t + '/'] || (k[t + '/'] = {}); });
+      k[teile[teile.length - 1]] = name;
+    });
+    function liste(k) {
+      return h('ul', {}, Object.keys(k).sort(function (a, b) { return (/\/$/.test(b) - /\/$/.test(a)) || a.localeCompare(b); }).map(function (n) {
+        if (/\/$/.test(n)) return h('li', {}, [h('span', { class: 'ordner', text: '▾ ' + n.slice(0, -1) }), liste(k[n])]);
+        return h('li', {}, [h('button', { type: 'button', class: 'datei', 'data-datei': k[n], title: k[n] === eigene ? 'Deine Datei' : 'Nur lesen', onclick: function () { waehlen(k[n]); } },
+          [h('span', { text: n }), h('span', { class: 'art', 'aria-hidden': 'true', text: k[n] === eigene ? '✎' : '🔒' })])]);
+      }));
+    }
+    return liste(wurzel);
+  }
+  /* Zwei Arten (C.pyArt): Schüler schreiben einen Unit-Test gegen den Programmcode ('test') oder
+     schreiben selbst Code, den die Tests der Lehrkraft prüfen ('code'). Ohne vorgegebene Dateien ist es eine einfache Zelle. */
+  function pyZelle(q, n) {
+    var a = S.answers[q.id], art = C.pyArt(q), EIGENE = C.pyEigene(q), dateien = C.pyDateien(q.py.dateien), sichtbar = {};
+    Object.keys(dateien).forEach(function (k) { if (k !== EIGENE) sichtbar[k] = dateien[k]; });
+    if (art === 'code' && q.py.testsZeigen && q.py.tests) sichtbar[C.pyTestName(q)] = q.py.tests;
+    var namen = Object.keys(sichtbar), zelle = !namen.length;
+    var quellName = namen[0], aktiv = EIGENE, geteilt = !zelle && window.innerWidth >= 1200, quellen = {};
+    var flaecheQuelle = h('div', { class: 'ide-flaeche quelle' }), flaecheTest = h('div', { class: 'ide-flaeche test', id: 'a-' + q.id });
+    var tabTest = h('button', { type: 'button', class: 'ide-tab', role: 'tab', title: EIGENE, text: EIGENE.split('/').pop() + ' ✎', onclick: function () { zeigen(EIGENE); } });
+    var tabQuelle = h('button', { type: 'button', class: 'ide-tab', role: 'tab', onclick: function () { zeigen(quellName); } });
+    var teilen = h('button', { type: 'button', class: 'btn klein still', id: 'py-teilen-' + q.id, text: 'Nebeneinander', title: 'Die Dateien der Aufgabe und deine Datei gleichzeitig zeigen', onclick: function () { geteilt = !geteilt; stand(); } });
+    var wurzel = h('div', { class: 'ide' + (zelle ? ' zelle' : '') });
+    function stand() {
+      if (zelle) return;
+      wurzel.classList.toggle('geteilt', geteilt);
+      teilen.setAttribute('aria-pressed', geteilt ? 'true' : 'false');
+      tabQuelle.textContent = quellName.split('/').pop() + ' 🔒'; tabQuelle.title = quellName;
+      tabTest.setAttribute('aria-selected', aktiv === EIGENE ? 'true' : 'false');
+      tabQuelle.setAttribute('aria-selected', aktiv !== EIGENE ? 'true' : 'false');
+      flaecheTest.hidden = !geteilt && aktiv !== EIGENE;
+      flaecheQuelle.hidden = !geteilt && aktiv === EIGENE;
+      Array.prototype.forEach.call(flaecheQuelle.children, function (el) { el.hidden = el.getAttribute('data-datei') !== quellName; });
+      Array.prototype.forEach.call(wurzel.querySelectorAll('.ide-baum .datei'), function (el) {
+        var name = el.getAttribute('data-datei');
+        el.classList.toggle('offen', name === aktiv || (geteilt && (name === quellName || name === EIGENE)));
+      });
+    }
+    function zeigen(name) {
+      aktiv = name;
+      if (name !== EIGENE) {
+        quellName = name;
+        if (!quellen[name]) {
+          var box = h('div', { class: 'ide-datei', 'data-datei': name });
+          flaecheQuelle.append(box);
+          quellen[name] = window.SMU_EDITOR.erstellen(box, { text: sichtbar[name], nurLesen: true, label: name + ', nur lesen' });
+        }
+      }
+      stand();
+    }
+    var editor = window.SMU_EDITOR.erstellen(flaecheTest, {
+      text: typeof a === 'string' ? a : String(q.py.start || ''), label: (art === 'code' ? 'Dein Code zu Frage ' : 'Dein Test zu Frage ') + n,
+      aendern: function (t) { setAnswer(q, t); },
+      vorschlag: q.py.vervoll ? function (code, zeile, spalte) { return vorschlaege().vorschlag(sichtbar, code, zeile, spalte); } : null,
+      signatur: q.py.vervoll ? function (code, zeile, spalte) { return vorschlaege().signatur(sichtbar, code, zeile, spalte); } : null
+    });
+    if (q.py.vervoll) vorschlaege().vorschlag(sichtbar, '', 1, 0).catch(function () {}); /* Python und Jedi schon beim Öffnen laden */
+    var aus = h('pre', { class: 'py-aus', id: 'py-aus-' + q.id, text: 'Noch nicht ausgeführt.' }), urteil = h('span', { class: 'pruef-ergebnis', id: 'py-urteil-' + q.id, role: 'status' });
+    var punkte = h('span', { class: 'pruef-ergebnis py-punkte', id: 'py-punkte-' + q.id, role: 'status' });
+    function testLauf(test) {
+      return laeufer().lauf(dateien, test).then(function (r) {
+        var gruen = C.pyGruen(r), leer = !r.abbruch && !r.gelaufen && !r.fehlgeschlagen;
+        urteil.className = 'pruef-ergebnis ' + (gruen ? 'full' : 'wrong');
+        urteil.textContent = gruen ? 'GRÜN: alle Tests bestanden' : r.zeit ? 'ABGEBROCHEN: Der Test läuft zu lange' : leer ? 'Kein Test gefunden' : r.abbruch ? 'FEHLER: Der Code läuft nicht' : 'ROT: mindestens ein Test schlägt fehl';
+        aus.textContent = r.ausgabe;
+        if (!q.py.fix) return;
+        /* Punkte wie bei „Abgaben prüfen“: am Fehler rot, an der Reparatur grün, Abzug je übersehenem Mutanten */
+        punkte.textContent = 'Punkte werden berechnet …';
+        return C.pyPruefen(q, test, laeufer().lauf).then(function (e) {
+          var n = (q.py.mutanten || []).length, k = e.mutanten.filter(Boolean).length;
+          punkte.className = 'pruef-ergebnis py-punkte ' + (e.punkte >= C.maxPoints(q) ? 'full' : e.punkte > 0 ? 'partial' : 'wrong');
+          punkte.textContent = C.fmt(e.punkte) + ' von ' + C.fmt(C.maxPoints(q)) + ' Punkten · ' +
+            (!e.rot ? 'Dein Test ist am fehlerhaften Code nicht rot.' : !e.gruen ? 'Dein Test ist am reparierten Code nicht grün.'
+              : n ? k + ' von ' + n + ' versteckten Fehlern entdeckt.' : 'Der Test findet den Fehler.');
+          logE('check', 'Python-Test ausgeführt: ' + C.fmt(e.punkte) + ' von ' + C.fmt(C.maxPoints(q)) + ' Punkten', qnr(knopf));
+        });
+      });
+    }
+    /* Code-Aufgabe: erst als Programm ausführen (Ausgabe), dann die Tests der Lehrkraft, falls die Schüler-Datei sie hat */
+    function codeLauf(code) {
+      return laeufer().lauf(C.pyCodeDateien(q, code), code, true).then(function (r) {
+        urteil.className = 'pruef-ergebnis' + (r.abbruch || r.zeit ? ' wrong' : '');
+        urteil.textContent = r.zeit ? 'ABGEBROCHEN: Dein Code läuft zu lange' : r.abbruch ? 'FEHLER: Dein Code läuft nicht' : 'Ausgeführt';
+        aus.textContent = r.ausgabe || '(keine Ausgabe)';
+        if (!q.py.tests || r.zeit) return;
+        punkte.textContent = 'Tests laufen …';
+        return C.pyPruefen(q, code, laeufer().lauf).then(function (e) {
+          var max = C.maxPoints(q), alle = e.gelaufen > 0 && e.bestanden === e.gelaufen;
+          var text = e.zeit ? 'Die Tests laufen zu lange.' : e.abbruch ? 'Die Tests lassen sich mit deinem Code nicht ausführen.' : e.bestanden + ' von ' + e.gelaufen + ' Tests bestanden.';
+          punkte.className = 'pruef-ergebnis py-punkte ' + (alle ? 'full' : e.bestanden > 0 ? 'partial' : 'wrong');
+          punkte.textContent = (q.py.punkteZeigen ? C.fmt(e.punkte) + ' von ' + C.fmt(max) + ' Punkten · ' : '') + text;
+          if (q.py.testsZeigen) aus.textContent += '\n\n──── Tests ────\n' + e.ausgabe;
+          logE('check', 'Python-Code ausgeführt: ' + text + (q.py.punkteZeigen ? ' ' + C.fmt(e.punkte) + ' von ' + C.fmt(max) + ' Punkten.' : ''), qnr(knopf));
+        });
+      });
+    }
+    var knopf = h('button', { class: 'btn klein voll', type: 'button', id: 'py-start-' + q.id, text: art === 'code' ? '▶ Ausführen' : '▶ Test ausführen', onclick: function () {
+      var text = editor.text();
+      knopf.disabled = true; urteil.className = 'pruef-ergebnis'; urteil.textContent = 'Läuft … (der erste Start dauert einige Sekunden)';
+      punkte.className = 'pruef-ergebnis py-punkte'; punkte.textContent = '';
+      (art === 'code' ? codeLauf(text) : testLauf(text)).catch(function (x) {
+        urteil.className = 'pruef-ergebnis wrong'; urteil.textContent = 'Python lässt sich in diesem Browser nicht starten. Sag deiner Lehrkraft Bescheid.';
+        punkte.textContent = '';
+        aus.textContent = String(x && x.message || x);
+      }).then(function () { knopf.disabled = false; });
+    } });
+    var mitte = h('div', { class: 'ide-mitte' }, [
+      h('div', { class: 'ide-flaechen' }, [flaecheQuelle, flaecheTest]),
+      h('div', { class: 'ide-konsole' }, [h('div', { class: 'pruefzeile' }, [knopf, urteil, punkte]), aus])]);
+    if (zelle) {
+      flaecheQuelle.hidden = true;
+      wurzel.append(h('div', { class: 'ide-koerper' }, [mitte]));
+    } else {
+      wurzel.append(
+        h('div', { class: 'ide-leiste', role: 'tablist' }, [tabTest, tabQuelle, h('span', { class: 'platz' }), teilen]),
+        h('div', { class: 'ide-koerper' }, [mitte, h('nav', { class: 'ide-baum', 'aria-label': 'Dateien' }, [h('b', { text: 'Dateien' }), baum(namen.concat([EIGENE]), EIGENE, zeigen)])]));
+      zeigen(quellName); aktiv = EIGENE; stand();
+    }
+    return [frageEl(q, 'py-text'), wurzel];
+  }
+
   function questionBody(q, n) {
     var a = S.answers[q.id], label = 'Antwort zu Frage ' + n;
     switch (q.type) {
+      case 'python': return pyZelle(q, n);
       case 'text':
         var list = (q.distractors || []).length ? C.choiceList(q.accepted, q.distractors) : null;
-        return [h('p', { class: 'frage', text: q.prompt }),
+        return [frageEl(q),
           list ? pick('a-' + q.id, label, list, a, function (v) { setAnswer(q, v); })
             : inp({ id: 'a-' + q.id, 'aria-label': label, value: a || '', oninput: function (e) { setAnswer(q, e.target.value); } })];
       case 'number':
-        return [h('p', { class: 'frage', text: q.prompt }), h('div', { class: 'mit-einheit' }, [
+        return [frageEl(q), h('div', { class: 'mit-einheit' }, [
           inp({ id: 'a-' + q.id, inputmode: 'text', 'aria-label': label, value: a || '', oninput: function (e) { setAnswer(q, e.target.value); } }),
           q.unit ? h('span', { text: q.unit }) : null])];
       case 'single':
       case 'tf':
         var rows = q.type === 'tf' ? [{ v: true, t: 'Richtig' }, { v: false, t: 'Falsch' }]
           : S.opts[q.id].map(function (i) { return { v: i, t: q.options[i].text }; });
-        return [h('p', { class: 'frage', text: q.prompt }), h('div', { class: 'wahl', role: 'radiogroup', 'aria-label': label }, rows.map(function (r, idx) {
+        return [frageEl(q), h('div', { class: 'wahl', role: 'radiogroup', 'aria-label': label }, rows.map(function (r, idx) {
           return h('label', { class: 'option' }, [
             h('input', { type: 'radio', id: 'a-' + q.id + '-' + idx, name: 'a-' + q.id, checked: a === r.v, onchange: function () { setAnswer(q, r.v); } }),
             h('span', { text: r.t })]);
         }))];
       case 'multi':
-        return [h('p', { class: 'frage', text: q.prompt }), h('p', { class: 'hinweis', text: 'Mehrere Antworten können richtig sein.' }),
+        return [frageEl(q), h('p', { class: 'hinweis', text: 'Mehrere Antworten können richtig sein.' }),
           h('div', { class: 'wahl' }, S.opts[q.id].map(function (i) {
             return h('label', { class: 'option' }, [
               h('input', { type: 'checkbox', id: 'a-' + q.id + '-' + i, checked: (a || []).indexOf(i) >= 0, onchange: function (e) {
@@ -463,7 +606,7 @@
           }))];
       case 'table':
         var tAns = a || [], k = 0, opts = C.tableChoices(q);
-        return [h('p', { class: 'frage', text: q.prompt }), h('div', { class: 'tabelle-wrap' }, [h('table', { class: 'aufgabe-tabelle' }, [
+        return [frageEl(q), h('div', { class: 'tabelle-wrap' }, [h('table', { class: 'aufgabe-tabelle' }, [
           q.table.head.some(function (x) { return String(x).trim(); }) ? h('thead', {}, [h('tr', {}, q.table.head.map(function (t) { return h('th', { text: t }); }))]) : null,
           h('tbody', {}, q.table.rows.map(function (row, r) {
             return h('tr', {}, row.map(function (cell, c) {
@@ -497,6 +640,7 @@
     var bar = h('div', { class: 'zeitbalken' }, [balken]);
     var live = h('div', { 'aria-live': 'assertive', style: 'position:absolute;left:-9999px' });
     countEl = h('span', {});
+    document.body.classList.toggle('mit-python', Q.some(function (q) { return q.type === 'python'; })); /* die IDE braucht Breite */
     if (hasDocs() && !U) U = unterlagen();
     var uKnopf = U ? h('button', { class: 'btn klein', type: 'button', id: 'knopf-unterlagen', text: 'Unterlagen', 'aria-expanded': 'false', 'aria-controls': 'unterlagen',
       title: 'Zeigt die erlaubten Unterlagen (z. B. Datenblatt, Schaltplan) neben dem Test.', onclick: function () {
@@ -628,10 +772,13 @@
     var earned = rows.reduce(function (s, r) { return s + r.earned; }, 0);
     var max = rows.reduce(function (s, r) { return s + r.max; }, 0);
     var pct = max ? Math.floor(earned / max * 1000 + 1e-6) / 10 : 0; /* nie aufrunden, sonst kippt die Note an der Grenze */
-    return { rows: rows, earned: earned, max: max, pct: pct, note: C.gradeLabel(pct, M.grading) };
+    var offen = Q.some(function (q) { return q.type === 'python'; }); /* dann gibt es noch keine Note */
+    var sofort = rows.reduce(function (s, r) { return s + (r.q.type === 'python' ? 0 : r.max); }, 0); /* Punkte, die jetzt schon feststehen können */
+    return { rows: rows, earned: earned, max: max, pct: pct, offen: offen, sofort: sofort, note: offen ? null : C.gradeLabel(pct, M.grading) };
   }
-  var MARK = { full: '✓', partial: '±', wrong: '✗', empty: '✗', revealed: '–' };
-  var MARK_LABEL = { full: 'richtig', partial: 'teilweise richtig', wrong: 'falsch', empty: 'falsch', revealed: 'aufgelöst' };
+  var MARK = { full: '✓', partial: '±', wrong: '✗', empty: '✗', revealed: '–', offen: '?' };
+  var MARK_LABEL = { full: 'richtig', partial: 'teilweise richtig', wrong: 'falsch', empty: 'falsch', revealed: 'aufgelöst', offen: 'bewertet die Lehrkraft' };
+  var PY_OFFEN = 'Programmieraufgaben bewertet die Lehrkraft. Ihre Punkte sind hier noch nicht enthalten.';
   /* Wie viel das Schüler-PDF (und die Ergebnisseite) zeigt:
      voll     = Antworten mit ✓/✗, Punkten je Frage und (falls eingestellt) Lösungen
      ohne     = nur die eigenen Antworten, ohne Bewertung je Frage: Raten und früh Abgeben verrät nichts
@@ -646,7 +793,7 @@
     var msg = h('p', { class: 'hinweis', role: 'status' });
     var side = [
       h('div', { class: 'wer-groß', text: fullName() }),
-      h('div', { text: C.fmt(r.pct) + ' % der Punkte' + (r.note ? ' · Note ' + r.note.nr + ' (' + r.note.name + ')' : '') }),
+      h('div', { text: r.offen ? PY_OFFEN : C.fmt(r.pct) + ' % der Punkte' + (r.note ? ' · Note ' + r.note.nr + ' (' + r.note.name + ')' : '') }),
       S.auto ? h('div', { class: 'hinweis', text: 'Die Zeit ist abgelaufen, der Test wurde automatisch abgegeben.' }) : null
     ];
     var mit = bewertet();
@@ -654,15 +801,16 @@
       var q = x.q;
       return h('section', { class: 'posten', 'aria-label': 'Frage ' + (i + 1) }, [
         h('div', { class: 'rand' }, [h('span', { class: 'nr', text: (i + 1) + '.' }),
-          mit ? h('span', { class: 'erreicht', text: C.fmt(x.earned) }) : null,
+          mit ? h('span', { class: 'erreicht', text: x.status === 'offen' ? '?' : C.fmt(x.earned) }) : null,
           h('span', { class: 'pkt', text: mit ? 'von ' + C.fmt(x.max) : C.fmt(x.max) + ' P.' })]),
         h('div', { class: 'inhalt' }, [
           h('div', { class: 'zeile', style: 'flex-wrap:nowrap;align-items:flex-start' }, [
             mit ? h('span', { class: 'mark ' + x.status, 'aria-label': MARK_LABEL[x.status], text: MARK[x.status] }) : null,
-            h('p', { class: 'frage', style: 'min-width:0', text: q.type === 'cloze' ? q.prompt.replace(/\{[^{}]*\}/g, '_____') : q.prompt })]),
+            frageEl(q, '', 'min-width:0')]),
           mit && x.status === 'revealed' ? h('p', { class: 'hinweis', text: 'Aufgelöst, daher 0 Punkte.' }) : null,
-          q.type === 'table' ? resultTable(q, S.answers[q.id], x.status === 'revealed', !mit) : h('div', { class: 'antwort' }, [h('span', { class: 'k', text: 'Deine Antwort' }), h('span', { text: x.given || 'keine Antwort' })]),
-          mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && q.type !== 'table' ? h('div', { class: 'antwort richtig' }, [h('span', { class: 'k', text: 'Richtig wäre' }), h('span', { text: x.solution })]) : null
+          q.type === 'table' ? resultTable(q, S.answers[q.id], x.status === 'revealed', !mit) : q.type === 'python' ? h('pre', { class: 'py-code', text: x.given || 'keine Antwort' })
+            : h('div', { class: 'antwort' }, [h('span', { class: 'k', text: 'Deine Antwort' }), h('span', { text: x.given || 'keine Antwort' })]),
+          mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && q.type !== 'table' && q.type !== 'python' ? h('div', { class: 'antwort richtig' }, [h('span', { class: 'k', text: 'Richtig wäre' }), h('span', { text: x.solution })]) : null
         ])]);
     });
     msg.id = 'pdf-meldung';
@@ -672,7 +820,8 @@
     app.append(h('main', { class: 'seite' }, [kopf(),
       h('div', { class: 'blatt' }, [
         h('div', { class: 'ergebnis' }, [
-          h('div', { class: 'note-hand' }, [C.fmt(r.earned), h('span', { class: 'von', text: ' von ' + C.fmt(r.max) })]),
+          h('div', { class: 'note-hand' }, r.offen && !r.sofort ? [h('span', { class: 'von', text: 'Bewertung folgt' })]
+            : [C.fmt(r.earned), h('span', { class: 'von', text: ' von ' + C.fmt(r.offen ? r.sofort : r.max) })]),
           h('div', { class: 'ergebnis-info' }, side)]),
         h('div', { class: 'ergebnis-aktion' }, [
           h('button', { class: 'btn voll', type: 'button', id: 'pdf-holen', title: 'Speichert deine Auswertung als PDF im gewählten Speicherordner, sonst im Download-Ordner.', text: stufe() === 'quittung' ? 'Abgabebestätigung als PDF speichern' : 'PDF mit Auswertung speichern', onclick: function () { pdfNow(); } }),
@@ -852,8 +1001,9 @@
 
     var scoreH = r.note ? 21 : 15;
     doc.setDrawColor.apply(doc, INK); doc.setLineWidth(0.4); doc.rect(L, y, W, scoreH);
-    font('bold', 15, RED); doc.text(C.fmt(r.earned) + ' von ' + C.fmt(r.max) + ' Punkten', L + 5, y + 7);
-    font('normal', 11); doc.text(C.fmt(r.pct) + ' %', R - 5, y + 7, { align: 'right' });
+    font('bold', 15, RED); doc.text(r.offen && !r.sofort ? 'Bewertung folgt' : C.fmt(r.earned) + ' von ' + C.fmt(r.offen ? r.sofort : r.max) + ' Punkten', L + 5, y + 7);
+    if (r.offen) { font('bold', 9, AMBER); doc.text((r.sofort ? 'ohne Programmieraufgaben, ' : 'Programmieraufgaben ') + 'bewertet die Lehrkraft', R - 5, y + 11.5, { align: 'right' }); }
+    else { font('normal', 11); doc.text(C.fmt(r.pct) + ' %', R - 5, y + 7, { align: 'right' }); }
     if (r.note) { font('bold', 11, TEXT); doc.text('Note ' + r.note.nr + ': ' + r.note.name, L + 5, y + 14); }
     y += scoreH + 9;
 
@@ -892,13 +1042,13 @@
       lines('Deine Antworten sind in diesem PDF gespeichert und signiert. Die Auswertung der einzelnen Fragen bekommst du von deiner Lehrkraft.', W, L, 10);
       y += 6;
     } else { font('bold', 12, INK); doc.text(mit ? 'Fragen im Einzelnen' : 'Deine Antworten', L, y); y += 7; }
-    var marks = { full: ['✓', GREEN], partial: ['±', AMBER], wrong: ['✗', RED], empty: ['✗', RED], revealed: ['–', GREY] };
+    var marks = { full: ['✓', GREEN], partial: ['±', AMBER], wrong: ['✗', RED], empty: ['✗', RED], revealed: ['–', GREY], offen: ['?', GREY] };
     (stufe() === 'quittung' ? [] : r.rows).forEach(function (x, i) {
       if (y + 24 > BOTTOM) page();
-      var m = marks[x.status], prompt = x.q.type === 'cloze' ? x.q.prompt.replace(/\{[^{}]*\}/g, '_____') : x.q.prompt;
+      var m = marks[x.status], prompt = C.promptText(x.q);
       font('bold', 10.5, INK); doc.text((i + 1) + '.', L, y);
       if (mit) { font('bold', 10.5, m[1]); doc.text(m[0], L + 8, y); }
-      if (mit) { font('bold', 10.5, RED); doc.text(C.fmt(x.earned) + ' / ' + C.fmt(x.max) + ' P.', R, y, { align: 'right' }); }
+      if (mit) { font('bold', 10.5, RED); doc.text((x.status === 'offen' ? '?' : C.fmt(x.earned)) + ' / ' + C.fmt(x.max) + ' P.', R, y, { align: 'right' }); }
       else { font('normal', 10.5, GREY); doc.text(C.fmt(x.max) + ' P.', R, y, { align: 'right' }); }
       font('bold', 10.5); lines(prompt, W - 36, L + 14, 10.5);
       if (x.q.image) {
@@ -914,7 +1064,7 @@
       if (mit && x.status === 'revealed') { font('bold', 9, GREY); doc.text('Aufgelöst, daher 0 Punkte', L + 14, y); y += 5; }
       font('bold', 9, GREY); doc.text('Deine Antwort', L + 14, y); y += 4;
       font('normal', 10); lines(x.given || 'keine Antwort', W - 14, L + 14, 10);
-      if (mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full') {
+      if (mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && x.q.type !== 'python') {
         y += 0.5;
         font('bold', 9, GREEN); doc.text('Richtig wäre', L + 14, y); y += 4;
         font('normal', 10, GREEN); lines(x.solution, W - 14, L + 14, 10);
@@ -1089,26 +1239,52 @@
   document.addEventListener('focusin', function (e) { var n = qnr(e.target); if (n) currentQ = n; });
 
   function locked() { return M.lock && S && S.phase === 'test'; }
+  /* In einer Python-Aufgabe (IDE) darf Code auch bei gesperrter Zwischenablage hin und her: kopieren aus den
+     Programmdateien und aus dem eigenen Test, einfügen in den eigenen Test. Eingefügt wird aber nur, was zuvor
+     in der IDE kopiert wurde – Text von außerhalb bleibt gesperrt. */
+  var ideAblage = null;
+  function ideText(t) { return String(t || '').replace(/\r\n?/g, '\n').replace(/\n+$/, ''); }
+  function inIde(el) { return !!(el && el.closest && el.closest('.ide')); }
+  function inEigenemTest(el) { return !!(el && el.closest && el.closest('.ide-flaeche.test')); }
   function clipboard(e, verb) {
     if (!S || S.phase !== 'test') return;
     var t = '';
     try { t = verb === 'eingefügt' ? e.clipboardData.getData('text') : String(window.getSelection()); } catch (x) { t = ''; }
     var n = qnr(e.target);
+    if (inIde(e.target)) {
+      if (verb !== 'eingefügt') return; /* Kopieren im Code: CodeMirror legt den Text ab, gemerkt wird er unten */
+      if (inEigenemTest(e.target) && ideAblage !== null && ideText(t) === ideAblage) return; /* Code aus der Aufgabe: erlaubt */
+    }
     if (locked()) e.preventDefault();
     logE(verb === 'eingefügt' ? 'paste' : 'copy', (locked() ? 'Versuch gesperrt, Text ' : 'Text ') + verb + (t ? ': „' + cut(t) + '“' : ''), n);
   }
   document.addEventListener('paste', function (e) { clipboard(e, 'eingefügt'); }, true);
   document.addEventListener('copy', function (e) { clipboard(e, 'kopiert'); }, true);
   document.addEventListener('cut', function (e) { clipboard(e, 'ausgeschnitten'); }, true);
+  /* Nach CodeMirror (Bubble-Phase): genau den Text merken, den der Editor in die Zwischenablage gelegt hat */
+  function ideMerken(e) {
+    if (!S || S.phase !== 'test' || !inIde(e.target)) return;
+    var t = ''; try { t = e.clipboardData.getData('text/plain'); } catch (x) { t = ''; }
+    if (t) ideAblage = ideText(t);
+  }
+  document.addEventListener('copy', ideMerken);
+  document.addEventListener('cut', ideMerken);
   document.addEventListener('contextmenu', function (e) {
     if (!S || S.phase !== 'test') return;
     if (locked()) e.preventDefault();
     logE('menu', locked() ? 'Rechtsklick gesperrt' : 'Rechtsklick', qnr(e.target));
   }, true);
   document.addEventListener('dragover', function (e) { if (locked()) e.preventDefault(); }, true);
+  var ideZiehen = null;
+  document.addEventListener('dragstart', function (e) {
+    ideZiehen = null;
+    if (!inIde(e.target)) return;
+    try { ideZiehen = ideText(e.dataTransfer.getData('text/plain')); } catch (x) { ideZiehen = null; }
+  });
   document.addEventListener('drop', function (e) {
     if (!S || S.phase !== 'test') return;
     var t = ''; try { t = e.dataTransfer.getData('text'); } catch (x) { t = ''; }
+    if (inEigenemTest(e.target) && ideZiehen !== null && ideText(t) === ideZiehen) return; /* Code innerhalb der IDE verschoben */
     if (locked()) e.preventDefault();
     logE('paste', (locked() ? 'Versuch gesperrt, Text hereingezogen' : 'Text hereingezogen') + (t ? ': „' + cut(t) + '“' : ''), qnr(e.target));
   }, true);

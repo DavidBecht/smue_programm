@@ -206,6 +206,213 @@
 
   function maxPoints(q) { return Number(q.points) || 0; }
 
+  /* Python-Aufgaben: Mehrere Dateien stehen in einem Text, jede beginnt mit "# === datei: pfad/name.py ===" */
+  var PY_KOPF = /^#\s*===\s*datei:\s*(.+?)\s*===\s*$/i;
+  function pyDateien(text) {
+    var out = {}, name = null, zeilen = [];
+    function ende() { if (name) out[name] = zeilen.join('\n').replace(/\n*$/, '\n'); zeilen = []; }
+    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (z) {
+      var m = PY_KOPF.exec(z);
+      if (m) { ende(); name = m[1]; } else zeilen.push(z);
+    });
+    ende();
+    return out;
+  }
+  /* Eine Version (Reparatur oder Mutant) ersetzt nur die Dateien, die sie nennt */
+  function pyVersion(q, text) {
+    var d = pyDateien(q.py.dateien), n = pyDateien(text);
+    Object.keys(n).forEach(function (k) { d[k] = n[k]; });
+    return d;
+  }
+  /* Zwei Arten: 'test' (Schüler schreiben einen Unit-Test gegen fehlerhaften Code) und
+     'code' (Schüler schreiben Code, die Tests der Lehrkraft prüfen ihn). Ältere Entwürfe kennen nur 'test'. */
+  function pyArt(q) { return q && q.py && q.py.art === 'code' ? 'code' : 'test'; }
+  function pyName(n) {
+    var t = String(n || '').trim().replace(/\\/g, '/').split('/').filter(function (x) { return x && x !== '.' && x !== '..'; }).join('/');
+    return /^[A-Za-z_][\w\-/]*\.py$/.test(t) ? t : '';
+  }
+  /* Die Datei, die Schüler bearbeiten, und (bei Code-Aufgaben) wie die Tests heißen, wenn Schüler sie sehen */
+  function pyEigene(q) { return pyArt(q) === 'code' ? pyName(q.py.datei) || 'loesung.py' : 'test.py'; }
+  function pyTestName(q) { return 'test_' + pyEigene(q).split('/').pop(); }
+  function pyCodeDateien(q, code) { var d = pyDateien(q.py.dateien); d[pyEigene(q)] = String(code == null ? '' : code); return d; }
+  /* Code-Aufgabe: Anteil der bestandenen Tests; volle Punkte nur, wenn alle bestehen */
+  function pyCodePunkte(q, e) {
+    if (e.abbruch || !e.gelaufen) return 0;
+    return partialPoints(e.bestanden / e.gelaufen, maxPoints(q), e.bestanden === e.gelaufen);
+  }
+  function pyMutantenPunkte(q) {
+    var max = maxPoints(q), n = (q.py.mutanten || []).length, a = Number(q.py.anteil);
+    return n ? Math.max(0, Math.min(max, isNaN(a) ? max / 2 : a)) : 0;
+  }
+  /* Punkte wie in der Einsatzzentrale: Der Test muss am fehlerhaften Code rot und an der Reparatur grün sein,
+     sonst 0. Jeder Mutant, den er nicht entlarvt, kostet seinen Anteil an den Mutantenpunkten. */
+  function pyPunkte(q, e) {
+    var max = maxPoints(q), anteil = pyMutantenPunkte(q), n = (q.py.mutanten || []).length;
+    if (!e.rot || !e.gruen) return 0;
+    var k = e.mutanten.filter(Boolean).length;
+    return k >= n ? max : Math.min(roundHalf(max - anteil + anteil * k / n), Math.max(0, max - 0.5));
+  }
+  function pyRot(r) { return !r.zeit && (r.abbruch || r.fehlgeschlagen > 0); }
+  function pyGruen(r) { return !r.abbruch && r.gelaufen > 0 && r.fehlgeschlagen === 0; }
+  /* lauf(dateien, test) führt Python aus. Liefert, was der Test an jeder Version zeigt, und die Punkte. */
+  function pyPruefen(q, test, lauf) {
+    if (pyArt(q) === 'code') {
+      /* test ist hier der Code der Schüler; geprüft wird mit den Tests der Lehrkraft */
+      return lauf(pyCodeDateien(q, test), String(q.py.tests || '')).then(function (r) {
+        var x = { art: 'code', gelaufen: r.gelaufen, bestanden: r.abbruch ? 0 : Math.max(0, r.gelaufen - r.fehlgeschlagen), abbruch: !!r.abbruch, zeit: !!r.zeit, ausgabe: r.ausgabe };
+        x.punkte = pyCodePunkte(q, x);
+        return x;
+      });
+    }
+    var e = { rot: false, gruen: false, mutanten: [], ausgabe: '' };
+    return lauf(pyDateien(q.py.dateien), test).then(function (r) {
+      e.rot = pyRot(r) && r.fehlgeschlagen > 0; e.ausgabe = r.ausgabe;
+      return lauf(pyVersion(q, q.py.fix), test);
+    }).then(function (r) {
+      e.gruen = pyGruen(r); e.fixAusgabe = r.ausgabe;
+      return (q.py.mutanten || []).reduce(function (kette, m) {
+        return kette.then(function () {
+          /* ein Mutant ist entlarvt, wenn der Test an ihm scheitert (auch durch Zeitüberschreitung) */
+          return lauf(pyVersion(q, m.dateien), test).then(function (x) { e.mutanten.push(!pyGruen(x)); });
+        });
+      }, Promise.resolve());
+    }).then(function () { e.punkte = pyPunkte(q, e); return e; });
+  }
+
+  /* ---------- Markdown für Fragetexte: eine kleine Auswahl, HTML bleibt Text ----------
+     Absätze (jeder Zeilenumbruch bleibt), # Überschriften, - und 1. Listen, > Zitate, ``` Codeblöcke ```,
+     | Tabellen |, --- Linie, **fett**, *kursiv*, `Code`. Unterstriche bleiben Text, damit __init__ stehen bleibt.
+     \ vor einem Zeichen nimmt ihm die Bedeutung. */
+  var MD_INLINE = /\\([\\`*#|>+\-.!_~\[\]()])|(`+)([\s\S]+?)\2(?!`)|\*\*([^\s*](?:[\s\S]*?[^\s])?)\*\*|\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g;
+  function mdInline(s) {
+    var out = [], last = 0, m, re = new RegExp(MD_INLINE.source, 'g');
+    s = String(s);
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push({ t: s.slice(last, m.index) });
+      if (m[1] !== undefined) out.push({ t: m[1] });
+      else if (m[2]) out.push({ code: m[3].replace(/^ (.*\S.*) $/, '$1') });
+      else if (m[4] !== undefined) out.push({ b: mdInline(m[4]) });
+      else out.push({ i: mdInline(m[5]) });
+      last = re.lastIndex;
+    }
+    if (last < s.length) out.push({ t: s.slice(last) });
+    return out;
+  }
+  function mdZeilen(zeilen) {
+    var r = [];
+    zeilen.forEach(function (l, k) { if (k) r.push({ br: true }); r = r.concat(mdInline(l.replace(/^\s+/, '').replace(/\s+$/, ''))); });
+    return r;
+  }
+  function mdBloecke(text) {
+    var z = String(text || '').replace(/\r\n?/g, '\n').split('\n'), out = [], i = 0, m;
+    var ZAUN = /^\s{0,3}(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/, KOPF = /^\s{0,3}(#{1,4})\s+(.*?)\s*#*\s*$/, LINIE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+    var LISTE = /^\s{0,3}([-*•+])\s+(.*)$/, NUM = /^\s{0,3}(\d{1,9})[.)]\s+(.*)$/, ZITAT = /^\s{0,3}>\s?(.*)$/;
+    var TRENN = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+    function tabelle(k) { return /^\s*\|/.test(z[k]) && k + 1 < z.length && TRENN.test(z[k + 1]); }
+    function zellen(l) {
+      return l.trim().replace(/\\\|/g, '\u0000').replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return mdInline(c.trim().replace(/\u0000/g, '\\|')); });
+    }
+    function neuerBlock(k) { var l = z[k]; return /^\s*$/.test(l) || ZAUN.test(l) || KOPF.test(l) || LINIE.test(l) || LISTE.test(l) || NUM.test(l) || ZITAT.test(l) || tabelle(k); }
+    while (i < z.length) {
+      var l = z[i];
+      if (/^\s*$/.test(l)) { i++; continue; }
+      if ((m = ZAUN.exec(l))) {
+        var ende = new RegExp('^\\s{0,3}' + (m[1][0] === '`' ? '`' : '~') + '{' + m[1].length + ',}\\s*$'), code = [];
+        for (i++; i < z.length && !ende.test(z[i]); i++) code.push(z[i]);
+        i++;
+        out.push({ art: 'code', sprache: m[2].toLowerCase(), text: code.join('\n') });
+        continue;
+      }
+      if (LINIE.test(l)) { out.push({ art: 'linie' }); i++; continue; }
+      if ((m = KOPF.exec(l))) { out.push({ art: 'kopf', stufe: m[1].length, inhalt: mdInline(m[2]) }); i++; continue; }
+      if (ZITAT.test(l)) {
+        var zitat = [];
+        for (; i < z.length && (m = ZITAT.exec(z[i])); i++) zitat.push(m[1]);
+        out.push({ art: 'zitat', kinder: mdBloecke(zitat.join('\n')) });
+        continue;
+      }
+      if (LISTE.test(l) || NUM.test(l)) {
+        var nummern = !LISTE.test(l), RE = nummern ? NUM : LISTE, punkte = [];
+        var start = nummern ? parseInt(NUM.exec(l)[1], 10) : 1;
+        for (; i < z.length; i++) {
+          if ((m = RE.exec(z[i]))) punkte.push([m[2]]);
+          else if (/^\s{2,}\S/.test(z[i]) && !LISTE.test(z[i]) && !NUM.test(z[i])) punkte[punkte.length - 1].push(z[i]);
+          else break;
+        }
+        out.push({ art: nummern ? 'nummern' : 'liste', start: start, punkte: punkte.map(mdZeilen) });
+        continue;
+      }
+      if (tabelle(i)) {
+        var kopf = zellen(z[i]), zeilen = [];
+        for (i += 2; i < z.length && /^\s*\|/.test(z[i]); i++) zeilen.push(zellen(z[i]));
+        out.push({ art: 'tabelle', kopf: kopf, zeilen: zeilen });
+        continue;
+      }
+      var absatz = [l];
+      for (i++; i < z.length && !neuerBlock(i); i++) absatz.push(z[i]);
+      out.push({ art: 'absatz', inhalt: mdZeilen(absatz) });
+    }
+    return out;
+  }
+  function mdInlineText(t) { return t.map(function (x) { return x.br ? '\n' : x.t != null ? x.t : x.code != null ? x.code : mdInlineText(x.b || x.i); }).join(''); }
+  /* Als schlichter Text, z. B. fürs PDF */
+  function mdText(text) {
+    return mdBloecke(text).map(function block(b) {
+      switch (b.art) {
+        case 'code': return b.text;
+        case 'linie': return '────────';
+        case 'zitat': return b.kinder.map(block).join('\n\n').replace(/^/gm, '   ');
+        case 'liste': return b.punkte.map(function (p) { return '• ' + mdInlineText(p); }).join('\n');
+        case 'nummern': return b.punkte.map(function (p, k) { return (b.start + k) + '. ' + mdInlineText(p); }).join('\n');
+        case 'tabelle': return [b.kopf].concat(b.zeilen).map(function (r) { return r.map(mdInlineText).join(' | '); }).join('\n');
+        default: return mdInlineText(b.inhalt);
+      }
+    }).join('\n\n');
+  }
+  /* Als DOM-Knoten (nur createElement und Textknoten). faerben(el, code) färbt Python-Codeblöcke, wenn vorhanden. */
+  function mdDom(text, faerben) {
+    function el(tag, cls, kinder) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      (kinder || []).forEach(function (k) { e.appendChild(k); });
+      return e;
+    }
+    function inline(t) {
+      return t.map(function (x) {
+        if (x.br) return document.createElement('br');
+        if (x.t != null) return document.createTextNode(x.t);
+        if (x.code != null) { var c = el('code'); c.textContent = x.code; return c; }
+        return el(x.b ? 'strong' : 'em', '', inline(x.b || x.i));
+      });
+    }
+    function block(b) {
+      switch (b.art) {
+        case 'code':
+          var code = el('code');
+          if (faerben && /^(py|python3?|)$/.test(b.sprache)) faerben(code, b.text); else code.textContent = b.text;
+          return el('pre', 'md-code', [code]);
+        case 'linie': return el('hr');
+        case 'kopf': return el('h' + (b.stufe + 2), 'md-kopf', inline(b.inhalt));
+        case 'zitat': return el('blockquote', '', b.kinder.map(block));
+        case 'liste': case 'nummern':
+          var l = el(b.art === 'liste' ? 'ul' : 'ol', '', b.punkte.map(function (p) { return el('li', '', inline(p)); }));
+          if (b.art === 'nummern' && b.start !== 1) l.setAttribute('start', String(b.start));
+          return l;
+        case 'tabelle':
+          return el('div', 'md-tabelle', [el('table', '', [
+            el('thead', '', [el('tr', '', b.kopf.map(function (c) { return el('th', '', inline(c)); }))]),
+            el('tbody', '', b.zeilen.map(function (r) { return el('tr', '', r.map(function (c) { return el('td', '', inline(c)); })); }))])]);
+        default: return el('p', '', inline(b.inhalt));
+      }
+    }
+    return mdBloecke(text).map(block);
+  }
+  /* Fragetext als schlichter Text: Lücken als Striche, Markdown ohne Zeichen */
+  function promptText(q) {
+    if (q.type === 'cloze') return q.prompt.replace(/\{[^{}]*\}/g, '_____');
+    return q.md ? mdText(q.prompt) : q.prompt;
+  }
+
   function isAnswered(q, a) {
     if (a === undefined || a === null) return false;
     switch (q.type) {
@@ -213,6 +420,7 @@
       case 'cloze': case 'table': return Array.isArray(a) && a.some(function (x) { return String(x || '').trim(); });
       case 'single': return typeof a === 'number';
       case 'tf': return typeof a === 'boolean';
+      case 'python': return String(a).trim() !== '' && String(a).trim() !== String(q.py.start || '').trim();
       default: return String(a).trim() !== '';
     }
   }
@@ -221,6 +429,8 @@
   function grade(q, a) {
     var max = maxPoints(q), earned = 0, given = '', solution = '', answered = isAnswered(q, a);
     switch (q.type) {
+      case 'python': /* bewertet erst „Abgaben prüfen“: Dort läuft der Code in einem frischen Python */
+        return { earned: 0, max: max, given: answered ? String(a) : '', solution: '', status: answered ? 'offen' : 'empty' };
       case 'text':
         given = answered ? String(a).trim() : '';
         solution = q.accepted.map(showSolution).join(' / ');
@@ -427,7 +637,7 @@
     r.fragen = [];
     K.questions.forEach(function (q) {
       var g = gradeRevealed(q, antworten[q.id], P.revealed); e += g.earned; m += g.max;
-      r.fragen.push({ prompt: q.type === 'cloze' ? q.prompt.replace(/\{[^{}]*\}/g, '_____') : q.prompt, type: q.type,
+      r.fragen.push({ id: q.id, antwort: antworten[q.id], aufgeloest: !!(P.revealed && P.revealed[q.id]), prompt: promptText(q), type: q.type,
         earned: g.earned, max: g.max, status: g.status, given: g.given, solution: g.solution });
     });
     r.earned = e; r.max = m; r.pct = m ? Math.floor(e / m * 1000 + 1e-6) / 10 : 0; r.note = gradeLabel(r.pct, K.grading);
@@ -463,6 +673,7 @@
     if (!okPayload) { r.status = 'veraendert'; r.hinweise.push('Die Prüfdaten wurden verändert.'); }
     if (!okDatei) { r.status = 'veraendert'; r.hinweise.push('Das PDF wurde nach der Abgabe verändert.'); }
     if (P.fp !== K.fp) { r.status = 'veraendert'; r.hinweise.push('Die Schüler-Datei wurde vor oder während des Tests verändert.'); }
+    r.grading = K.grading;
     var e = bewerte(r, K, P), m = r.max;
     if (!P.shown || P.shown.earned !== e || P.shown.max !== m) { r.status = 'veraendert'; r.hinweise.push('Die angezeigten Punkte (' + fmt(P.shown ? P.shown.earned : 0) + ') stimmen nicht mit den nachgerechneten überein.'); }
     r.dauer = P.submittedAt - P.startedAt;
@@ -471,7 +682,35 @@
     return r;
   }
 
+  /* Nach pruefen(): führt die Python-Antworten aus und trägt Punkte und Note nach. neuerLaeufer() liefert {lauf, stopp}. */
+  function pythonNachtragen(r, K, neuerLaeufer) {
+    var offen = (r.fragen || []).filter(function (f) { return f.type === 'python' && f.status === 'offen'; });
+    if (!offen.length) return Promise.resolve(r);
+    var l = neuerLaeufer(); /* je Abgabe ein frisches Python, damit keine Abgabe die nächste beeinflusst */
+    return offen.reduce(function (kette, f) {
+      return kette.then(function () {
+        var q = K.questions.filter(function (x) { return x.id === f.id; })[0];
+        return pyPruefen(q, String(f.antwort), l.lauf).then(function (e) {
+          f.py = e; f.earned = e.punkte; f.status = e.punkte >= f.max ? 'full' : e.punkte > 0 ? 'partial' : 'wrong';
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      l.stopp();
+      r.earned = r.fragen.reduce(function (s, f) { return s + f.earned; }, 0);
+      r.pct = r.max ? Math.floor(r.earned / r.max * 1000 + 1e-6) / 10 : 0;
+      r.note = r.status === 'fremd' ? null : gradeLabel(r.pct, K.grading);
+      return r;
+    }, function (x) {
+      l.stopp();
+      r.note = null; r.hinweise.push('Die Python-Aufgaben konnten nicht ausgeführt werden: ' + (x && x.message || x));
+      return r;
+    });
+  }
+
   var api = {
+    mdBloecke: mdBloecke, mdText: mdText, mdDom: mdDom, promptText: promptText,
+    pyArt: pyArt, pyName: pyName, pyEigene: pyEigene, pyTestName: pyTestName, pyCodeDateien: pyCodeDateien, pyCodePunkte: pyCodePunkte,
+    pyDateien: pyDateien, pyVersion: pyVersion, pyPunkte: pyPunkte, pyMutantenPunkte: pyMutantenPunkte, pyRot: pyRot, pyGruen: pyGruen, pyPruefen: pyPruefen, pythonNachtragen: pythonNachtragen,
     roundHalf: roundHalf, partialPoints: partialPoints, numReadings: numReadings, fmt: fmt, norm: norm, textMatches: textMatches, showSolution: showSolution, typed: typed, loesungInfo: loesungInfo, parseNum: parseNum,
     parseCloze: parseCloze, gapsOf: gapsOf, tableGaps: tableGaps, tableChoices: tableChoices, choiceList: choiceList, maxPoints: maxPoints, isAnswered: isAnswered,
     grade: grade, gradeRevealed: gradeRevealed, gradeLabel: gradeLabel, hash: hash, seal: seal, unseal: unseal,

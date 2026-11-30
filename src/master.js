@@ -4,18 +4,29 @@
   var STORE = 'smue-master-entwurf';
   var TYPES = {
     text: 'Kurzantwort', number: 'Zahl', single: 'Eine richtige Antwort',
-    multi: 'Mehrere richtige Antworten', tf: 'Richtig oder falsch', cloze: 'Lückentext', table: 'Tabelle ausfüllen'
+    multi: 'Mehrere richtige Antworten', tf: 'Richtig oder falsch', cloze: 'Lückentext', table: 'Tabelle ausfüllen', python: 'Python (Code oder Unit-Test)'
   };
   var seq = Date.now() % 100000;
   function uid() { return 'q' + (++seq).toString(36); }
   function pin() { return String(1000 + Math.floor(Math.random() * 9000)); }
 
+  /* Vorlagen für die zwei Arten von Python-Aufgaben */
+  var PY_STANDARD = {
+    test: function () { return { art: 'test', dateien: '# === datei: rechner.py ===\ndef summe(zahlen):\n    return sum(zahlen[1:])\n', start: 'import unittest\n\nfrom rechner import summe\n\n\nclass TestSumme(unittest.TestCase):\n    def test_fehler_reproduzieren(self):\n        pass\n\n\nif __name__ == "__main__":\n    unittest.main()\n', fix: '# === datei: rechner.py ===\ndef summe(zahlen):\n    return sum(zahlen)\n', mutanten: [], anteil: 2, muster: '' }; },
+    code: function () {
+      return { art: 'code', datei: 'loesung.py', dateien: '', start: 'def ist_schaltjahr(jahr):\n    # Dein Code\n    pass\n',
+        tests: 'import unittest\n\nfrom loesung import ist_schaltjahr\n\n\nclass TestSchaltjahr(unittest.TestCase):\n    def test_durch_vier(self):\n        self.assertTrue(ist_schaltjahr(2024))\n\n    def test_normales_jahr(self):\n        self.assertFalse(ist_schaltjahr(2023))\n\n    def test_jahrhundert(self):\n        self.assertFalse(ist_schaltjahr(1900))\n\n    def test_vierhundert(self):\n        self.assertTrue(ist_schaltjahr(2000))\n',
+        testsZeigen: false, muster: 'def ist_schaltjahr(jahr):\n    return jahr % 4 == 0 and (jahr % 100 != 0 or jahr % 400 == 0)\n' };
+    }
+  };
   function newQuestion(type) {
     var q = { id: uid(), type: type, prompt: '', points: type === 'multi' || type === 'cloze' ? 2 : 1 };
+    if (type !== 'cloze') q.md = true; /* neue Fragen: Text mit Markdown */
     if (type === 'text') { q.accepted = []; q.distractors = []; q.caseSensitive = false; q.typo = false; }
     if (type === 'number') { q.value = ''; q.tol = ''; q.unit = ''; }
     if (type === 'single' || type === 'multi') q.options = [{ text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }];
     if (type === 'tf') q.answer = true;
+    if (type === 'python') { q.points = 4; q.py = PY_STANDARD.code(); }
     if (type === 'cloze') { q.caseSensitive = false; q.typo = false; }
     if (type === 'table') { q.points = 2; q.caseSensitive = false; q.typo = false; var t = truthTable(2); q.table = t.table; q.choices = t.choices; }
     return q;
@@ -72,6 +83,12 @@
     if (q.type === 'number') return typeof q.value === 'string';
     if (q.type === 'single' || q.type === 'multi') return Array.isArray(q.options) && q.options.every(function (o) { return o && typeof o.text === 'string'; });
     if (q.type === 'tf') return typeof q.answer === 'boolean';
+    if (q.type === 'python') {
+      var y = q.py;
+      if (y && y.art === 'code') return ['dateien', 'start', 'tests', 'muster', 'datei'].every(function (k) { return typeof y[k] === 'string'; });
+      return !!y && ['dateien', 'start', 'fix', 'muster'].every(function (k) { return typeof y[k] === 'string'; }) && Array.isArray(y.mutanten) &&
+        y.mutanten.every(function (m) { return m && typeof m.name === 'string' && typeof m.dateien === 'string'; }) && (y.anteil === undefined || typeof y.anteil === 'number');
+    }
     if (q.type === 'table') {
       var t = q.table;
       return !!t && strings(t.head) && t.head.length >= 1 && t.head.length <= MAX_COLS && Array.isArray(t.rows) && t.rows.length >= 1 && t.rows.length <= MAX_ROWS &&
@@ -234,6 +251,7 @@
   function changeType(q, type) {
     var next = newQuestion(type);
     next.id = q.id; next.prompt = q.prompt; next.points = q.points;
+    if (type !== 'cloze' && q.md !== undefined) next.md = q.md;
     if (q.options && next.options) next.options = q.options.map(function (o) { return { text: o.text, correct: o.correct }; });
     if (type === 'single' && next.options) {
       var seen = false;
@@ -388,6 +406,114 @@
       h('div', { class: 'schalter' }, [bindCheck(p + '-gk', q, 'caseSensitive', 'Groß- und Kleinschreibung beachten'), bindCheck(p + '-typo', q, 'typo', 'Einen Tippfehler dulden')])];
   }
 
+  /* ---------- Python-Aufgabe ---------- */
+  var KOPF = 'Jede Datei beginnt mit einer Zeile "# === datei: ordner/name.py ===".';
+  var pyEditorLauf = null;
+  function codeFeld(id, wert, zeilen, setzen) {
+    var t = h('textarea', { id: id, class: 'code-feld', rows: zeilen, spellcheck: 'false', wrap: 'off', oninput: function (e) { setzen(e.target.value); persist(); } });
+    t.value = wert;
+    return t;
+  }
+  /* Beim Wechsel der Art bleibt die andere Fassung bis zum Neuladen erhalten */
+  var pyAblage = {};
+  function pyArtWechsel(q, art) {
+    var alt = q.py;
+    pyAblage[q.id + ':' + C.pyArt(q)] = alt;
+    var neu = pyAblage[q.id + ':' + art] || PY_STANDARD[art]();
+    ['vervoll', 'punkteZeigen'].forEach(function (k) { if (alt[k] !== undefined) neu[k] = alt[k]; });
+    q.py = neu; persist(); renderQuestions();
+  }
+  function pyHaken(id, an, text, setzen) {
+    return h('div', { class: 'schalter' }, [h('label', { class: 'haken' }, [h('input', { type: 'checkbox', id: id, checked: an, onchange: function (e) { setzen(e.target.checked); persist(); } }), h('span', { text: text })])]);
+  }
+  function pythonEditor(q) {
+    var p = 'q-' + q.id, y = q.py, art = C.pyArt(q);
+    var artWahl = h('div', { class: 'schalter', role: 'radiogroup', 'aria-label': 'Art der Python-Aufgabe' }, [
+      ['code', 'Schüler schreiben Code, deine Tests prüfen ihn'], ['test', 'Schüler schreiben einen Unit-Test gegen fehlerhaften Code']].map(function (o) {
+      return h('label', { class: 'haken' }, [h('input', { type: 'radio', name: p + '-py-art', id: p + '-py-art-' + o[0], checked: art === o[0], onchange: function () { pyArtWechsel(q, o[0]); } }), h('span', { text: o[1] })]);
+    }));
+    var aus = h('div', { id: p + '-py-ergebnis', class: 'py-pruefung', 'aria-live': 'polite' });
+    var zeile = function (ok, text) { aus.append(h('div', { class: ok ? 'gut' : 'schlecht', text: (ok ? '✓ ' : '✗ ') + text })); };
+    var vervoll = pyHaken(p + '-py-vervoll', y.vervoll !== false, 'Autovervollständigung für Schüler (Vorschläge beim Tippen, wie in einer IDE)', function (v) { y.vervoll = v; });
+    var muster = field(p + '-py-muster', 'Musterlösung (nur zum Prüfen der Aufgabe, optional)', codeFeld(p + '-py-muster', y.muster, 12, function (v) { y.muster = v; }));
+    function knopf(text, los) {
+      var b = h('button', { class: 'btn klein', type: 'button', id: p + '-py-pruefen', text: text, onclick: function () {
+        b.disabled = true; aus.textContent = 'Läuft …';
+        var l = pyEditorLauf || (pyEditorLauf = window.SMU_PYRUN.neu());
+        los(l).then(null, function (x) { aus.textContent = 'Python startet nicht: ' + (x && x.message || x); }).then(function () { b.disabled = false; });
+      } });
+      return h('div', {}, [b]);
+    }
+
+    if (art === 'code') {
+      var stand = function (name, e) { return name + ': ' + (e.abbruch ? 'Tests lassen sich nicht ausführen' : e.bestanden + ' von ' + e.gelaufen + ' Tests bestanden') + ', ' + C.fmt(e.punkte) + ' von ' + C.fmt(q.points) + ' Punkten'; };
+      return [artWahl,
+        field(p + '-py-datei', 'Datei der Schüler', bindText(p + '-py-datei', y, 'datei', { placeholder: 'loesung.py', class: 'kurz' }), 'Diesen Namen importieren deine Tests, z. B. from loesung import ist_schaltjahr.'),
+        field(p + '-py-start', 'Vorlage (sehen die Schüler, darf leer sein)', codeFeld(p + '-py-start', y.start, 8, function (v) { y.start = v; })),
+        field(p + '-py-dateien', 'Weitere Dateien (sehen die Schüler, nur lesen, optional)', codeFeld(p + '-py-dateien', y.dateien, 5, function (v) { y.dateien = v; }), KOPF + ' Leer lassen: Dann ist es eine einfache Code-Zelle.'),
+        field(p + '-py-tests', 'Tests (unittest), die den Code der Schüler prüfen', codeFeld(p + '-py-tests', y.tests, 14, function (v) { y.tests = v; }),
+          'Punkte: Anteil der bestandenen Tests, volle Punkte nur, wenn alle bestehen. Mehr kleine Tests geben feinere Teilpunkte.'),
+        pyHaken(p + '-py-zeigen', !!y.testsZeigen, 'Tests für Schüler sichtbar (als Datei ' + C.pyTestName(q) + ', nur lesen, mit der vollen Ausgabe)', function (v) { y.testsZeigen = v; }),
+        pyHaken(p + '-py-punkte', y.punkteZeigen !== false, 'Nach dem Ausführen zeigen, wie viele Tests bestehen und wie viele Punkte das gibt (die Tests kommen dafür versiegelt in die Schüler-Datei)', function (v) { y.punkteZeigen = v; }),
+        vervoll, muster,
+        knopf('Aufgabe testen (Musterlösung und Vorlage)', function (l) {
+          var m = null;
+          return (y.muster.trim() ? C.pyPruefen(q, y.muster, l.lauf) : Promise.resolve(null)).then(function (e) {
+            m = e;
+            return C.pyPruefen(q, y.start, l.lauf);
+          }).then(function (v) {
+            aus.textContent = '';
+            if (m) zeile(m.gelaufen > 0 && m.bestanden === m.gelaufen, stand('Musterlösung', m));
+            else aus.append(h('div', { text: 'Ohne Musterlösung lässt sich nur die Vorlage prüfen.' }));
+            zeile(v.punkte === 0, stand('Vorlage', v) + (v.punkte ? ' – schon die Vorlage bringt Punkte' : ''));
+            if (m && !(m.gelaufen > 0 && m.bestanden === m.gelaufen)) aus.append(h('pre', { class: 'py-aus', text: m.ausgabe }));
+          });
+        }), aus];
+    }
+
+    var mutanten = y.mutanten.map(function (m, i) {
+      var id = p + '-mut' + i;
+      return h('div', { class: 'mutant' }, [
+        h('div', { class: 'zeile' }, [h('input', { type: 'text', id: id + '-name', value: m.name, placeholder: 'Was ist an dieser halben Reparatur falsch?', 'aria-label': 'Mutant ' + (i + 1) + ' Beschreibung', oninput: function (e) { m.name = e.target.value; persist(); } }),
+          h('button', { class: 'btn still icon rot', type: 'button', title: 'Mutant löschen', 'aria-label': 'Mutant ' + (i + 1) + ' löschen', text: '×', onclick: function () { y.mutanten.splice(i, 1); persist(); renderQuestions(); } })]),
+        codeFeld(id + '-code', m.dateien, 8, function (v) { m.dateien = v; })]);
+    });
+    return [artWahl,
+      field(p + '-py-dateien', 'Programmcode mit Fehler (sehen die Schüler)', codeFeld(p + '-py-dateien', y.dateien, 14, function (v) { y.dateien = v; }), KOPF + ' Fehlende __init__.py legt das Programm an.'),
+      field(p + '-py-start', 'Vorlage für den Test (sehen die Schüler)', codeFeld(p + '-py-start', y.start, 12, function (v) { y.start = v; })),
+      field(p + '-py-fix', 'Reparierte Dateien (Lösung)', codeFeld(p + '-py-fix', y.fix, 10, function (v) { y.fix = v; }), 'Nur die geänderten Dateien, mit derselben Kopfzeile.'),
+      h('div', { class: 'feld' }, [h('span', { class: 'etikett', text: 'Mutanten: halbe Reparaturen, die der Test entlarven soll' })].concat(mutanten, [
+        h('div', {}, [h('button', { class: 'btn klein', type: 'button', id: p + '-mut-neu', text: '+ Mutant', onclick: function () { y.mutanten.push({ name: '', dateien: y.fix }); persist(); renderQuestions(); } })])])),
+      vervoll,
+      pyHaken(p + '-py-punkte', y.punkteZeigen !== false, 'Punkte nach dem Ausführen zeigen (Reparatur und Mutanten kommen dafür versiegelt in die Schüler-Datei, wie die Lösungen der anderen Fragen)', function (v) { y.punkteZeigen = v; }),
+      field(p + '-py-anteil', 'Davon Punkte für Mutanten', h('input', { type: 'number', id: p + '-py-anteil', min: 0, step: 0.5, value: y.anteil, oninput: function (e) { y.anteil = Number(e.target.value); persist(); } }),
+        'Der Rest gibt es, wenn der Test am Fehler rot und an der Reparatur grün ist. Sonst 0 Punkte.'),
+      muster,
+      knopf('Aufgabe testen (mit Musterlösung)', function (l) {
+        return C.pyPruefen(q, y.muster, l.lauf).then(function (e) {
+          aus.textContent = '';
+          zeile(e.rot, 'Fehlerhafter Code: Musterlösung ist ' + (e.rot ? 'ROT' : 'nicht rot'));
+          zeile(e.gruen, 'Reparatur: Musterlösung ist ' + (e.gruen ? 'GRÜN' : 'nicht grün'));
+          y.mutanten.forEach(function (m, i) { zeile(e.mutanten[i], 'Mutant „' + (m.name || i + 1) + '“ ' + (e.mutanten[i] ? 'wird entlarvt' : 'überlebt')); });
+          aus.append(h('div', { text: 'Punkte für die Musterlösung: ' + C.fmt(e.punkte) + ' von ' + C.fmt(q.points) }));
+          if (!e.rot || !e.gruen) aus.append(h('pre', { class: 'py-aus', text: !e.rot ? e.ausgabe : e.fixAusgabe }));
+        });
+      }), aus];
+  }
+
+  /* Markdown im Fragetext: Schalter und Vorschau unter dem Textfeld */
+  function mdVorschau(q) {
+    var box = document.getElementById('q-' + q.id + '-md-vorschau');
+    if (!box) return;
+    box.hidden = !q.md; box.textContent = '';
+    if (q.md) C.mdDom(q.prompt).forEach(function (k) { box.append(k); });
+  }
+  function mdTeile(q) {
+    var p = 'q-' + q.id, box = h('div', { id: p + '-md-vorschau', class: 'frage md md-vorschau', 'aria-label': 'Vorschau des Fragetexts', hidden: !q.md });
+    if (q.md) C.mdDom(q.prompt).forEach(function (k) { box.append(k); });
+    return [h('div', { class: 'schalter' }, [bindCheck(p + '-md', q, 'md', 'Text mit Markdown formatieren: **fett**, *kursiv*, `Code`, Listen mit - oder 1., # Überschrift, ``` für Codeblöcke, | für Tabellen', function () { mdVorschau(q); })]), box];
+  }
+
   function typeEditor(q) {
     var p = 'q-' + q.id;
     switch (q.type) {
@@ -412,6 +538,7 @@
           return h('label', { class: 'haken' }, [h('input', { type: 'radio', name: p + '-wf', id: p + '-wf-' + v, checked: q.answer === v, onchange: function () { q.answer = v; persist(); } }), h('span', { text: v ? 'Die Aussage ist richtig' : 'Die Aussage ist falsch' })]);
         }))];
       case 'table': return tableEditor(q);
+      case 'python': return pythonEditor(q);
       case 'cloze':
         return [h('div', { class: 'schalter' }, [bindCheck(p + '-gk', q, 'caseSensitive', 'Groß- und Kleinschreibung beachten'), bindCheck(p + '-typo', q, 'typo', 'Einen Tippfehler dulden')])];
     }
@@ -449,9 +576,9 @@
                 var removed = D.questions.splice(i, 1)[0]; delete problems[q.id]; persist(); renderQuestions();
                 offerUndo(removed, i);
               } })])]),
-          field(p + '-text', isCloze ? 'Text mit Lücken' : 'Frage', h('textarea', { id: p + '-text', rows: isCloze ? 5 : 3, value: q.prompt, oninput: function (e) { q.prompt = e.target.value; persist(); } }),
+          field(p + '-text', isCloze ? 'Text mit Lücken' : 'Frage', h('textarea', { id: p + '-text', rows: isCloze ? 5 : 3, value: q.prompt, oninput: function (e) { q.prompt = e.target.value; persist(); mdVorschau(q); } }),
             isCloze ? 'Setze die Lösung in geschwungene Klammern: Wien liegt an der {Donau}. Mit | trennst du weitere richtige Lösungen: {Fahrrad|Rad}. Für eine Auswahlliste schreibst du falsche Antworten mit ~ dazu: {Donau|~Inn|~Mur}.' : null)
-        ].concat([imageEditor(q)], typeEditor(q), list ? list.map(function (t) { return h('p', { class: 'problem', text: t }); }) : []))]));
+        ].concat(isCloze ? [] : mdTeile(q), [imageEditor(q)], typeEditor(q), list ? list.map(function (t) { return h('p', { class: 'problem', text: t }); }) : []))]));
     });
   }
 
@@ -513,6 +640,19 @@
         if (filled.length < 2) e.push('Trag mindestens zwei Antworten ein.');
         if (!q.options.some(function (o) { return o.correct && o.text.trim(); })) e.push('Markiere die richtige Antwort.');
       }
+      if (q.type === 'python' && C.pyArt(q) === 'code') {
+        var vorgabe = Object.keys(C.pyDateien(q.py.dateien));
+        if (!C.pyName(q.py.datei)) e.push('Gib der Datei der Schüler einen Namen wie loesung.py (Buchstaben, Ziffern, _ und /).');
+        if (!q.py.tests.trim()) e.push('Trag die Tests ein, die den Code der Schüler prüfen.');
+        if (q.py.dateien.trim() && !vorgabe.length) e.push('Bei den weiteren Dateien fehlt die Zeile "# === datei: name.py ===".');
+        if (vorgabe.indexOf(C.pyEigene(q)) >= 0 || (q.py.testsZeigen && vorgabe.indexOf(C.pyTestName(q)) >= 0)) e.push('Eine weitere Datei heißt wie die Datei der Schüler oder wie die Tests.');
+      } else if (q.type === 'python') {
+        var kern = Object.keys(C.pyDateien(q.py.dateien));
+        if (!kern.length) e.push('Beim Programmcode fehlt die Zeile "# === datei: name.py ===".');
+        if (!q.py.start.trim()) e.push('Die Vorlage für den Test fehlt.');
+        if (!Object.keys(C.pyDateien(q.py.fix)).length) e.push('Trag die reparierten Dateien ein (mit "# === datei: … ===").');
+        if (q.py.mutanten.some(function (m) { return !Object.keys(C.pyDateien(m.dateien)).length; })) e.push('Jeder Mutant braucht mindestens eine Datei.');
+      }
       if (q.type === 'table') {
         var cells = C.tableGaps(q), ch = C.tableChoices(q);
         if (!cells.length) e.push('Markiere mindestens eine Zelle zum Ausfüllen.');
@@ -563,9 +703,33 @@
     if (!DOCS.length) html = html.replace(/<!--SMU_PDFJS-->[\s\S]*?<!--\/SMU_PDFJS-->/, '');
     var docsHtml = DOCS.map(function (d) { return '<script type="text/plain" class="smu-doc" data-name="' + esc(d.name.trim() || 'Unterlage').replace(/"/g, '&quot;') + '">' + d.data + '</' + 'script>'; }).join('\n');
     var jsonMeta = JSON.stringify(meta).replace(/</g, '\\u003c');
+    /* Die Musterlösung kommt nie in die Schüler-Datei. Reparatur und Mutanten nur, wenn Schüler ihre Punkte nach dem
+       Ausführen sehen sollen – dann versiegelt wie die Lösungen der anderen Fragen, ohne die Namen der Mutanten. */
+    var fuerSchueler = questions.map(function (q) {
+      if (q.type !== 'python') return q;
+      var c = JSON.parse(JSON.stringify(q));
+      if (C.pyArt(q) === 'code') {
+        /* Die Tests nur, wenn Schüler sie sehen oder ihre Punkte nach dem Ausführen bekommen; die Musterlösung nie */
+        c.py = { art: 'code', datei: C.pyEigene(q), dateien: q.py.dateien, start: q.py.start, vervoll: q.py.vervoll !== false, testsZeigen: !!q.py.testsZeigen, punkteZeigen: q.py.punkteZeigen !== false };
+        if (c.py.testsZeigen || c.py.punkteZeigen) c.py.tests = q.py.tests;
+        return c;
+      }
+      c.py = { dateien: c.py.dateien, start: c.py.start, vervoll: c.py.vervoll !== false };
+      if (q.py.punkteZeigen !== false) {
+        c.py.fix = q.py.fix; c.py.anteil = q.py.anteil;
+        c.py.mutanten = (q.py.mutanten || []).map(function (m) { return { dateien: m.dateien }; });
+      }
+      return c;
+    });
+    var editorJs = function () { return new TextDecoder().decode(Uint8Array.from(atob(document.getElementById('smu-editor').textContent.trim()), function (c) { return c.charCodeAt(0); })); };
+    /* Jedi nur mitgeben, wenn mindestens eine Python-Aufgabe Vorschläge anbietet */
+    var mitVorschlag = questions.some(function (q) { return q.type === 'python' && q.py.vervoll !== false; });
+    var pyHtml = questions.some(function (q) { return q.type === 'python'; }) ? '<script>' + editorJs() + '</' + 'script>\n' + window.SMU_PYRUN.TEILE.filter(function (t) { return mitVorschlag || (t !== 'jedi' && t !== 'parso'); }).map(function (t) {
+      return '<script type="text/plain" id="smu-py-' + t + '">' + document.getElementById('smu-py-' + t).textContent + '</' + 'script>';
+    }).join('\n') : '';
     /* Ein einziger Durchlauf: Eingesetzter Text wird nicht noch einmal nach Platzhaltern durchsucht */
-    var fill = { TITLE: esc(meta.title), META: jsonMeta, DATA: C.seal({ questions: questions, secret: secret }, id, code), DOCS: docsHtml };
-    html = html.replace(/@@SMU_(TITLE|META|DATA|DOCS)@@/g, function (m, k) { return fill[k]; });
+    var fill = { TITLE: esc(meta.title), META: jsonMeta, DATA: C.seal({ questions: fuerSchueler, secret: secret }, id, code), DOCS: docsHtml, PY: pyHtml };
+    html = html.replace(/@@SMU_(TITLE|META|DATA|DOCS|PY)@@/g, function (m, k) { return fill[k]; });
     var parsed = new DOMParser().parseFromString(html, 'text/html');
     var fp = C.fingerprint(['smu-meta', 'smu-data', 'smu-core', 'smu-code'].map(function (i) { return parsed.getElementById(i).textContent; }));
     return { html: html, kontrolle: { art: 'smue-kontrolle', v: 1, id: id, secret: secret, fp: fp, title: meta.title, cls: meta.cls, minutes: meta.minutes, grading: meta.grading,
@@ -837,7 +1001,15 @@
       }))])]));
   }
   /* Einzelauswertung aus den Prüfdaten: auch wenn das Schüler-PDF nur eine Abgabebestätigung ist */
-  var MARKE = { full: '✓', partial: '±', wrong: '✗', empty: '✗', revealed: '–' };
+  var MARKE = { full: '✓', partial: '±', wrong: '✗', empty: '✗', revealed: '–', offen: '?' };
+  function pyText(f, r) {
+    var e = f.py, q = K && K.questions.filter(function (x) { return x.id === f.id; })[0];
+    if (e.art === 'code') return (e.zeit ? 'Abgebrochen, der Code läuft zu lange. ' : e.abbruch ? 'Die Tests lassen sich mit diesem Code nicht ausführen. ' : '') + e.bestanden + ' von ' + e.gelaufen + ' Tests bestanden.';
+    var offen = q ? (q.py.mutanten || []).filter(function (m, i) { return !e.mutanten[i]; }).map(function (m) { return m.name; }) : [];
+    return 'Am Fehler ' + (e.rot ? 'rot' : 'nicht rot') + ', an der Reparatur ' + (e.gruen ? 'grün' : 'nicht grün') +
+      (e.mutanten.length ? ', ' + e.mutanten.filter(Boolean).length + ' von ' + e.mutanten.length + ' Mutanten entlarvt' : '') +
+      (e.rot && e.gruen && offen.length ? ' (übersieht: ' + offen.join('; ') + ')' : '') + '.';
+  }
   function fragenTabelle(r) {
     return h('table', { class: 'einzel' }, [
       h('thead', {}, [h('tr', {}, ['', 'Frage', 'Antwort', 'Punkte'].map(function (t) { return h('th', { text: t }); }))]),
@@ -845,7 +1017,9 @@
         return h('tr', { 'data-status': f.status }, [
           h('td', { class: 'marke ' + f.status, text: (i + 1) + ' ' + MARKE[f.status] }),
           h('td', { class: 'umbruch', text: f.prompt }),
-          h('td', { class: 'umbruch' }, [h('div', { text: f.given || 'keine Antwort' }),
+          h('td', { class: 'umbruch' }, [h(f.type === 'python' ? 'pre' : 'div', { class: f.type === 'python' ? 'py-code' : '', text: f.given || 'keine Antwort' }),
+            f.py ? h('div', { class: 'py-urteil', text: pyText(f, r) }) : null,
+            f.py && f.py.art === 'code' && f.py.ausgabe ? h('details', { class: 'py-details' }, [h('summary', { text: 'Ausgabe der Tests' }), h('pre', { class: 'py-aus', text: f.py.ausgabe })]) : null,
             f.status !== 'full' && f.solution ? h('div', { class: 'loesung', text: 'Richtig: ' + f.solution }) : null,
             f.status === 'revealed' ? h('div', { class: 'hinweis', text: 'aufgelöst' }) : null]),
           h('td', { class: 'ziffern', text: C.fmt(f.earned) + ' / ' + C.fmt(f.max) })]);
@@ -898,7 +1072,17 @@
   });
   pInput.addEventListener('change', function () {
     if (!K || !pInput.files.length) return;
-    readAll(pInput.files).then(function (neu) { rows = rows.concat(neu); renderCheck(); });
+    readAll(pInput.files).then(function (neu) {
+      rows = rows.concat(neu); renderCheck();
+      /* Python-Aufgaben nacheinander ausführen, die Liste füllt sich dabei */
+      neu.reduce(function (kette, r, i) {
+        return kette.then(function () {
+          if (!(r.fragen || []).some(function (f) { return f.type === 'python' && f.status === 'offen'; })) return;
+          toast('Python-Tests werden ausgeführt: Abgabe ' + (i + 1) + ' von ' + neu.length + ' …');
+          return C.pythonNachtragen(r, K, window.SMU_PYRUN.neu).then(renderCheck);
+        });
+      }, Promise.resolve());
+    });
     pInput.value = '';
   });
 

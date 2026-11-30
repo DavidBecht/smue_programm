@@ -54,7 +54,7 @@
       var max = Number(q.points) || 0;
       font('bold', 11, INK); doc.text((i + 1) + '.', L, y);
       font('normal', 9.5, GREY); doc.text(C.fmt(max) + (max === 1 ? ' Punkt' : ' Punkte'), R, y, { align: 'right' });
-      var prompt = q.type === 'cloze' ? clozeText(q, sol) : q.prompt;
+      var prompt = q.type === 'cloze' ? clozeText(q, sol) : C.promptText(q);
       font('bold', 10.5, TEXT); lines(prompt, WX - 18, X, 10.5);
       if (q.image && q.image.data) {
         var iw = WX, ih = iw * q.image.h / q.image.w;
@@ -90,7 +90,22 @@
           if (!sol && C.gapsOf(q).some(function (g) { return g.wrong.length; })) { font('normal', 9.5, GREY); lines('Wähle für jede Lücke eine der Angaben in Klammern.', WX, X, 9.5); }
           return;
         case 'table': table(q, sol); return;
+        case 'python':
+          var dateien = C.pyDateien(q.py.dateien);
+          Object.keys(dateien).forEach(function (n) { code(n, dateien[n], GREY); });
+          if (C.pyArt(q) === 'code') {
+            if (q.py.testsZeigen || sol) code('Tests (' + C.pyTestName(q) + ')', q.py.tests, GREY);
+            code('Deine Datei ' + C.pyEigene(q), q.py.start || ' ', TEXT);
+          } else code('Vorlage für den Test', q.py.start, TEXT);
+          if (sol && q.py.muster.trim()) code('Musterlösung', q.py.muster, GREEN);
+          return;
       }
+    }
+
+    function code(titel, text, farbe) {
+      font('bold', 9.5, GREY); lines(titel, WX, X, 9.5);
+      font('normal', 8.5, farbe); lines(String(text).replace(/\n$/, '').replace(/ /g, '\u00a0'), WX, X, 8.5);
+      y += 2;
     }
 
     function choices(list, marked, empty, full) {
