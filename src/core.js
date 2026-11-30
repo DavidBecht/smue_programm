@@ -218,11 +218,20 @@
     ende();
     return out;
   }
+  /* Binäre Dateien einer Aufgabe (Bilder, Daten): [{ name, b64 }]. Sie liegen beim Ausführen neben dem Code. */
+  function pyAnhangName(n) {
+    var t = String(n || '').trim().replace(/\\/g, '/').split('/').filter(function (x) { return x && x !== '.' && x !== '..'; }).join('/');
+    return /^[\w\-./ ]+$/.test(t) && !/\.py$/i.test(t) ? t : '';
+  }
+  function pyMitAnhang(q, d) {
+    (q.py.anhang || []).forEach(function (a) { var n = pyAnhangName(a.name); if (n && !(n in d)) d[n] = { b64: String(a.b64 || '') }; });
+    return d;
+  }
   /* Eine Version (Reparatur oder Mutant) ersetzt nur die Dateien, die sie nennt */
   function pyVersion(q, text) {
     var d = pyDateien(q.py.dateien), n = pyDateien(text);
     Object.keys(n).forEach(function (k) { d[k] = n[k]; });
-    return d;
+    return pyMitAnhang(q, d);
   }
   /* Zwei Arten: 'test' (Schüler schreiben einen Unit-Test gegen fehlerhaften Code) und
      'code' (Schüler schreiben Code, die Tests der Lehrkraft prüfen ihn). Ältere Entwürfe kennen nur 'test'. */
@@ -234,7 +243,7 @@
   /* Die Datei, die Schüler bearbeiten, und (bei Code-Aufgaben) wie die Tests heißen, wenn Schüler sie sehen */
   function pyEigene(q) { return pyArt(q) === 'code' ? pyName(q.py.datei) || 'loesung.py' : 'test.py'; }
   function pyTestName(q) { return 'test_' + pyEigene(q).split('/').pop(); }
-  function pyCodeDateien(q, code) { var d = pyDateien(q.py.dateien); d[pyEigene(q)] = String(code == null ? '' : code); return d; }
+  function pyCodeDateien(q, code) { var d = pyDateien(q.py.dateien); d[pyEigene(q)] = String(code == null ? '' : code); return pyMitAnhang(q, d); }
   /* Code-Aufgabe: Anteil der bestandenen Tests; volle Punkte nur, wenn alle bestehen */
   function pyCodePunkte(q, e) {
     if (e.abbruch || !e.gelaufen) return 0;
@@ -265,7 +274,7 @@
       });
     }
     var e = { rot: false, gruen: false, mutanten: [], ausgabe: '' };
-    return lauf(pyDateien(q.py.dateien), test).then(function (r) {
+    return lauf(pyMitAnhang(q, pyDateien(q.py.dateien)), test).then(function (r) {
       e.rot = pyRot(r) && r.fehlgeschlagen > 0; e.ausgabe = r.ausgabe;
       return lauf(pyVersion(q, q.py.fix), test);
     }).then(function (r) {
@@ -710,7 +719,7 @@
   var api = {
     mdBloecke: mdBloecke, mdText: mdText, mdDom: mdDom, promptText: promptText,
     pyArt: pyArt, pyName: pyName, pyEigene: pyEigene, pyTestName: pyTestName, pyCodeDateien: pyCodeDateien, pyCodePunkte: pyCodePunkte,
-    pyDateien: pyDateien, pyVersion: pyVersion, pyPunkte: pyPunkte, pyMutantenPunkte: pyMutantenPunkte, pyRot: pyRot, pyGruen: pyGruen, pyPruefen: pyPruefen, pythonNachtragen: pythonNachtragen,
+    pyDateien: pyDateien, pyMitAnhang: pyMitAnhang, pyAnhangName: pyAnhangName, pyVersion: pyVersion, pyPunkte: pyPunkte, pyMutantenPunkte: pyMutantenPunkte, pyRot: pyRot, pyGruen: pyGruen, pyPruefen: pyPruefen, pythonNachtragen: pythonNachtragen,
     roundHalf: roundHalf, partialPoints: partialPoints, numReadings: numReadings, fmt: fmt, norm: norm, textMatches: textMatches, showSolution: showSolution, typed: typed, loesungInfo: loesungInfo, parseNum: parseNum,
     parseCloze: parseCloze, gapsOf: gapsOf, tableGaps: tableGaps, tableChoices: tableChoices, choiceList: choiceList, maxPoints: maxPoints, isAnswered: isAnswered,
     grade: grade, gradeRevealed: gradeRevealed, gradeLabel: gradeLabel, hash: hash, seal: seal, unseal: unseal,

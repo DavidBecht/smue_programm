@@ -10,6 +10,8 @@ Diese Bestandteile werden beim Bauen in `Smue-Programm.html` und die Schüler-Da
 | [CodeMirror](https://codemirror.net/) (state, view, language, commands, autocomplete, lang-python) und [Lezer](https://lezer.codemirror.net/) | 6.x, Versionen in `package.json` | MIT | Code-Editor der Python-Aufgaben |
 | [Jedi](https://github.com/davidhalter/jedi) | 0.20.1 (`vendor/jedi.zip`, ohne Typangaben für Fremdbibliotheken) | MIT, enthaltene typeshed-Angaben Apache 2.0 | Autovervollständigung |
 | [parso](https://github.com/davidhalter/parso) | 0.8.7 (`vendor/parso.zip`) | MIT | von Jedi benötigt |
+| [NumPy](https://numpy.org/) | 2.4.6 (Pyodide-Wheel in `vendor/`) | BSD 3-Clause (enthaltene Teile: siehe Wheel) | nur in Schüler-Dateien, deren Python-Aufgaben numpy verwenden |
+| [Pillow](https://python-pillow.org/) | 12.2.0 (Pyodide-Wheel in `vendor/`) | MIT-CMU (HPND) | nur in Schüler-Dateien, deren Python-Aufgaben PIL verwenden |
 | [Atkinson Hyperlegible](https://fontsource.org/fonts/atkinson-hyperlegible) | 5.3.0 (Fontsource) | SIL Open Font License 1.1 | Schrift der Oberfläche |
 | [Barlow Condensed](https://fontsource.org/fonts/barlow-condensed) | 5.3.0 (Fontsource) | SIL Open Font License 1.1 | Punktezahlen |
 | [JetBrains Mono](https://fontsource.org/fonts/jetbrains-mono) | 5.3.0 (Fontsource) | SIL Open Font License 1.1 | Timer und Ziffern |

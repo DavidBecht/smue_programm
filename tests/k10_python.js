@@ -198,6 +198,43 @@ module.exports = async function () {
     }
     return r.join('|');
   });
+  /* numpy, Pillow, Bilddateien und zeige(): ein rotes 4×3-Bild als Anhang */
+  const ROT = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGP8z4AATEhsVA4AJnYBBZNezToAAAAASUVORK5CYII=';
+  const npFrage = (py) => codeFrage(Object.assign({ vervoll: false, anhang: [{ name: 'rot.png', b64: ROT }],
+    start: 'import numpy as np\nfrom PIL import Image\nb = np.array(Image.open("rot.png").convert("RGB"))\n',
+    tests: 'import unittest\nfrom loesung import *\nclass T(unittest.TestCase):\n    def test_form(self):\n        self.assertEqual(b.shape, (3, 4, 3))\n    def test_rot(self):\n        self.assertEqual(int(b[..., 0].sum()), 12 * 255)\n',
+    muster: 'import numpy as np\nfrom PIL import Image\nb = np.array(Image.open("rot.png").convert("RGB"))\n' }, py || {}));
+  await fall('ÄK-NP01', 'numpy und Pillow nur in der Schüler-Datei, wenn eine Aufgabe sie verwendet (zeige braucht numpy)', 'false,false|true,false|true,true|true,false', async () => {
+    const r = [];
+    for (const start of ['print(1)\n', 'import numpy as np\n', 'from PIL import Image\n', 'zeige(feld)\n']) {
+      const m = await master(ctx, basis({ questions: [codeFrage({ vervoll: false, start: start })] }));
+      const [html] = await erzeugt(m);
+      await m.close();
+      r.push(['numpy', 'pillow'].map(t => html.includes('id="smu-py-' + t + '">')).join());
+    }
+    return r.join('|');
+  });
+  await fall('ÄK-NP02', 'Lehrer-Programm: Tests öffnen das angehängte Bild mit Pillow und numpy', '4', () => p.evaluate(async (q) => {
+    const l = window.SMU_PYRUN.neu(), e = await window.SMU.pyPruefen(q, q.py.muster, l.lauf); l.stopp(); return String(e.punkte);
+  }, npFrage()));
+  await fall('ÄK-NP03', 'Schüler-Datei: Bild im Dateibaum, Ausführen zeigt Text und zeige()-Bilder in der richtigen Reihenfolge', 'true|true|PRE,CANVAS,MITTE,CANVAS|4,3|255,0,0,255|true', async () => {
+    const { m, f } = await vorschau(basis({ questions: [npFrage()] }));
+    const code = 'import numpy as np\nfrom PIL import Image\nb = np.array(Image.open("rot.png").convert("RGB"))\nprint("VOR", b.shape)\nzeige(b)\nprint("MITTE")\nzeige(b[..., 0] > 100)\n';
+    await f.locator('#a-qc .cm-content').evaluate((el, t) => { const v = window.SMU_EDITOR.finde(el); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } }); }, code);
+    await f.locator('#py-start-qc').click();
+    await f.locator('#py-punkte-qc').filter({ hasText: /Tests bestanden/ }).waitFor({ timeout: 120000 });
+    const r = await f.locator('#py-aus-qc').evaluate(el => {
+      const folge = Array.from(el.childNodes).map(n => n.nodeType === 3 ? (/MITTE/.test(n.textContent) ? 'MITTE' : /VOR \(3, 4, 3\)/.test(n.textContent) ? 'PRE' : '?') : n.tagName);
+      const c = el.querySelector('canvas'); const px = Array.from(c.getContext('2d').getImageData(0, 0, 1, 1).data);
+      return { folge: folge.filter(x => x !== '?').join(), groesse: c.width + ',' + c.height, px: px.join() };
+    });
+    const baum = await f.locator('.ide-baum .datei[data-datei="rot.png"]').count() === 1;
+    await f.locator('.ide-baum .datei[data-datei="rot.png"]').click();
+    const vorschauBild = await f.locator('.ide-anhang img').count() === 1;
+    const punkte = /2 von 2 Tests bestanden/.test(await f.locator('#py-punkte-qc').textContent());
+    await m.close();
+    return [baum, vorschauBild, r.folge, r.groesse, r.px, punkte].join('|');
+  });
   await fall('ÄK-PY16', 'Abgaben prüfen bei Code-Aufgaben: Punkte und Status aus den Tests der Kontrolldatei', '4,full|1,partial|0,wrong', () => p.evaluate(async (q) => {
     const N = String.fromCharCode(10), r = [];
     for (const code of [q.py.muster, ['def verdopple(x):', '    return 0'].join(N), 'def (:']) {

@@ -110,3 +110,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-
   .inhalt { padding: 14px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Bilder in der Python-Ausgabe (zeige, display): wie in Jupyter unter dem Text, Pixel bleiben scharf */
+.py-aus .py-bild { display: block; max-width: 100%; height: auto; margin: 6px 0; image-rendering: pixelated; background: #000; }
+.py-aus:has(.py-bild) { height: auto; max-height: 75vh; }

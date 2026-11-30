@@ -460,10 +460,18 @@
     }
     return liste(wurzel);
   }
+  /* Bild oder Datendatei einer Python-Aufgabe: Bilder als Vorschau, sonst nur Name und Größe */
+  var BILDTYP = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
+  function anhangVorschau(name, b64) {
+    var typ = BILDTYP[String(name).split('.').pop().toLowerCase()], kb = Math.round(String(b64).length * 3 / 4 / 1024);
+    return h('div', { class: 'ide-anhang' }, [
+      h('p', { class: 'hinweis', text: name + ' · ' + kb + ' KB · nur lesen' }),
+      typ ? h('img', { src: 'data:' + typ + ';base64,' + b64, alt: name, draggable: 'false' }) : h('p', { text: 'Datendatei, im Code zu öffnen mit open("' + name + '", "rb").' })]);
+  }
   /* Zwei Arten (C.pyArt): Schüler schreiben einen Unit-Test gegen den Programmcode ('test') oder
      schreiben selbst Code, den die Tests der Lehrkraft prüfen ('code'). Ohne vorgegebene Dateien ist es eine einfache Zelle. */
   function pyZelle(q, n) {
-    var a = S.answers[q.id], art = C.pyArt(q), EIGENE = C.pyEigene(q), dateien = C.pyDateien(q.py.dateien), sichtbar = {};
+    var a = S.answers[q.id], art = C.pyArt(q), EIGENE = C.pyEigene(q), dateien = C.pyMitAnhang(q, C.pyDateien(q.py.dateien)), sichtbar = {};
     Object.keys(dateien).forEach(function (k) { if (k !== EIGENE) sichtbar[k] = dateien[k]; });
     if (art === 'code' && q.py.testsZeigen && q.py.tests) sichtbar[C.pyTestName(q)] = q.py.tests;
     var namen = Object.keys(sichtbar), zelle = !namen.length;
@@ -495,7 +503,8 @@
         if (!quellen[name]) {
           var box = h('div', { class: 'ide-datei', 'data-datei': name });
           flaecheQuelle.append(box);
-          quellen[name] = window.SMU_EDITOR.erstellen(box, { text: sichtbar[name], nurLesen: true, label: name + ', nur lesen' });
+          if (typeof sichtbar[name] === 'object') { box.append(anhangVorschau(name, sichtbar[name].b64)); quellen[name] = true; }
+          else quellen[name] = window.SMU_EDITOR.erstellen(box, { text: sichtbar[name], nurLesen: true, label: name + ', nur lesen' });
         }
       }
       stand();
@@ -533,7 +542,7 @@
       return laeufer().lauf(C.pyCodeDateien(q, code), code, true).then(function (r) {
         urteil.className = 'pruef-ergebnis' + (r.abbruch || r.zeit ? ' wrong' : '');
         urteil.textContent = r.zeit ? 'ABGEBROCHEN: Dein Code läuft zu lange' : r.abbruch ? 'FEHLER: Dein Code läuft nicht' : 'Ausgeführt';
-        aus.textContent = r.ausgabe || '(keine Ausgabe)';
+        window.SMU_PYRUN.ausgabe(aus, r.ausgabe || (r.bilder && r.bilder.length ? '' : '(keine Ausgabe)'), r.bilder);
         if (!q.py.tests || r.zeit) return;
         punkte.textContent = 'Tests laufen …';
         return C.pyPruefen(q, code, laeufer().lauf).then(function (e) {
@@ -541,7 +550,7 @@
           var text = e.zeit ? 'Die Tests laufen zu lange.' : e.abbruch ? 'Die Tests lassen sich mit deinem Code nicht ausführen.' : e.bestanden + ' von ' + e.gelaufen + ' Tests bestanden.';
           punkte.className = 'pruef-ergebnis py-punkte ' + (alle ? 'full' : e.bestanden > 0 ? 'partial' : 'wrong');
           punkte.textContent = (q.py.punkteZeigen ? C.fmt(e.punkte) + ' von ' + C.fmt(max) + ' Punkten · ' : '') + text;
-          if (q.py.testsZeigen) aus.textContent += '\n\n──── Tests ────\n' + e.ausgabe;
+          if (q.py.testsZeigen) aus.append(document.createTextNode('\n\n──── Tests ────\n' + e.ausgabe));
           logE('check', 'Python-Code ausgeführt: ' + text + (q.py.punkteZeigen ? ' ' + C.fmt(e.punkte) + ' von ' + C.fmt(max) + ' Punkten.' : ''), qnr(knopf));
         });
       });

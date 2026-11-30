@@ -85,6 +85,7 @@
     if (q.type === 'tf') return typeof q.answer === 'boolean';
     if (q.type === 'python') {
       var y = q.py;
+      if (y && y.anhang !== undefined && !(Array.isArray(y.anhang) && y.anhang.every(function (a) { return a && typeof a.name === 'string' && typeof a.b64 === 'string'; }))) return false;
       if (y && y.art === 'code') return ['dateien', 'start', 'tests', 'muster', 'datei'].every(function (k) { return typeof y[k] === 'string'; });
       return !!y && ['dateien', 'start', 'fix', 'muster'].every(function (k) { return typeof y[k] === 'string'; }) && Array.isArray(y.mutanten) &&
         y.mutanten.every(function (m) { return m && typeof m.name === 'string' && typeof m.dateien === 'string'; }) && (y.anteil === undefined || typeof y.anteil === 'number');
@@ -426,6 +427,35 @@
   function pyHaken(id, an, text, setzen) {
     return h('div', { class: 'schalter' }, [h('label', { class: 'haken' }, [h('input', { type: 'checkbox', id: id, checked: an, onchange: function (e) { setzen(e.target.checked); persist(); } }), h('span', { text: text })])]);
   }
+  /* Bilder und Datendateien zur Aufgabe: liegen beim Ausführen neben dem Code, z. B. Image.open('frame_1.png').
+     Sie werden nicht verkleinert, damit Rechenergebnisse pixelgenau stimmen. */
+  var ANHANG_MAX = 8 * 1024 * 1024;
+  function pyAnhangFeld(q, p) {
+    var y = q.py, liste = h('ul', { class: 'py-anhang', id: p + '-py-anhang' });
+    (y.anhang || []).forEach(function (a, i) {
+      var kb = Math.round(a.b64.length * 3 / 4 / 1024);
+      liste.append(h('li', {}, [h('code', { text: a.name }), h('span', { class: 'hinweis', text: ' ' + kb + ' KB ' }),
+        h('button', { class: 'btn still icon rot', type: 'button', title: 'Datei entfernen', 'aria-label': a.name + ' entfernen', text: '×', onclick: function () { y.anhang.splice(i, 1); persist(); renderQuestions(); } })]));
+    });
+    var wahl = h('input', { type: 'file', id: p + '-py-anhang-wahl', multiple: true, hidden: true, onchange: function (e) {
+      var dateien = Array.prototype.slice.call(e.target.files || []);
+      Promise.all(dateien.map(function (f) {
+        if (f.size > ANHANG_MAX) { dialog('Datei zu groß', [h('p', { text: f.name + ' ist größer als 8 MB.' })], [h('button', { class: 'btn', type: 'button', text: 'OK', onclick: closeDialog })]); return null; }
+        return f.arrayBuffer().then(function (b) {
+          var u = new Uint8Array(b), s = '';
+          for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+          return { name: C.pyAnhangName(f.name.replace(/\s+/g, '_')), b64: btoa(s) };
+        });
+      })).then(function (neu) {
+        y.anhang = (y.anhang || []).filter(function (a) { return !neu.some(function (n) { return n && n.name === a.name; }); });
+        neu.forEach(function (n) { if (n && n.name) y.anhang.push(n); });
+        persist(); renderQuestions();
+      });
+    } });
+    return field(p + '-py-anhang-wahl', 'Bilder und Datendateien (sehen die Schüler, nur lesen, optional)', h('div', {}, [liste, wahl,
+      h('button', { class: 'btn klein', type: 'button', id: p + '-py-anhang-neu', text: '+ Dateien', onclick: function () { wahl.click(); } })]),
+      'Liegen beim Ausführen neben dem Code, z. B. np.array(Image.open("frame_1.png")). Bilder bleiben unverändert (nicht verkleinert). Mit zeige(feld) oder display(bild) erscheint ein Bild in der Ausgabe.');
+  }
   function pythonEditor(q) {
     var p = 'q-' + q.id, y = q.py, art = C.pyArt(q);
     var artWahl = h('div', { class: 'schalter', role: 'radiogroup', 'aria-label': 'Art der Python-Aufgabe' }, [
@@ -451,6 +481,7 @@
         field(p + '-py-datei', 'Datei der Schüler', bindText(p + '-py-datei', y, 'datei', { placeholder: 'loesung.py', class: 'kurz' }), 'Diesen Namen importieren deine Tests, z. B. from loesung import ist_schaltjahr.'),
         field(p + '-py-start', 'Vorlage (sehen die Schüler, darf leer sein)', codeFeld(p + '-py-start', y.start, 8, function (v) { y.start = v; })),
         field(p + '-py-dateien', 'Weitere Dateien (sehen die Schüler, nur lesen, optional)', codeFeld(p + '-py-dateien', y.dateien, 5, function (v) { y.dateien = v; }), KOPF + ' Leer lassen: Dann ist es eine einfache Code-Zelle.'),
+        pyAnhangFeld(q, p),
         field(p + '-py-tests', 'Tests (unittest), die den Code der Schüler prüfen', codeFeld(p + '-py-tests', y.tests, 14, function (v) { y.tests = v; }),
           'Punkte: Anteil der bestandenen Tests, volle Punkte nur, wenn alle bestehen. Mehr kleine Tests geben feinere Teilpunkte.'),
         pyHaken(p + '-py-zeigen', !!y.testsZeigen, 'Tests für Schüler sichtbar (als Datei ' + C.pyTestName(q) + ', nur lesen, mit der vollen Ausgabe)', function (v) { y.testsZeigen = v; }),
@@ -480,6 +511,7 @@
     });
     return [artWahl,
       field(p + '-py-dateien', 'Programmcode mit Fehler (sehen die Schüler)', codeFeld(p + '-py-dateien', y.dateien, 14, function (v) { y.dateien = v; }), KOPF + ' Fehlende __init__.py legt das Programm an.'),
+      pyAnhangFeld(q, p),
       field(p + '-py-start', 'Vorlage für den Test (sehen die Schüler)', codeFeld(p + '-py-start', y.start, 12, function (v) { y.start = v; })),
       field(p + '-py-fix', 'Reparierte Dateien (Lösung)', codeFeld(p + '-py-fix', y.fix, 10, function (v) { y.fix = v; }), 'Nur die geänderten Dateien, mit derselben Kopfzeile.'),
       h('div', { class: 'feld' }, [h('span', { class: 'etikett', text: 'Mutanten: halbe Reparaturen, die der Test entlarven soll' })].concat(mutanten, [
@@ -710,11 +742,11 @@
       var c = JSON.parse(JSON.stringify(q));
       if (C.pyArt(q) === 'code') {
         /* Die Tests nur, wenn Schüler sie sehen oder ihre Punkte nach dem Ausführen bekommen; die Musterlösung nie */
-        c.py = { art: 'code', datei: C.pyEigene(q), dateien: q.py.dateien, start: q.py.start, vervoll: q.py.vervoll !== false, testsZeigen: !!q.py.testsZeigen, punkteZeigen: q.py.punkteZeigen !== false };
+        c.py = { art: 'code', datei: C.pyEigene(q), dateien: q.py.dateien, start: q.py.start, vervoll: q.py.vervoll !== false, testsZeigen: !!q.py.testsZeigen, punkteZeigen: q.py.punkteZeigen !== false, anhang: q.py.anhang || [] };
         if (c.py.testsZeigen || c.py.punkteZeigen) c.py.tests = q.py.tests;
         return c;
       }
-      c.py = { dateien: c.py.dateien, start: c.py.start, vervoll: c.py.vervoll !== false };
+      c.py = { dateien: c.py.dateien, start: c.py.start, vervoll: c.py.vervoll !== false, anhang: q.py.anhang || [] };
       if (q.py.punkteZeigen !== false) {
         c.py.fix = q.py.fix; c.py.anteil = q.py.anteil;
         c.py.mutanten = (q.py.mutanten || []).map(function (m) { return { dateien: m.dateien }; });
@@ -724,7 +756,15 @@
     var editorJs = function () { return new TextDecoder().decode(Uint8Array.from(atob(document.getElementById('smu-editor').textContent.trim()), function (c) { return c.charCodeAt(0); })); };
     /* Jedi nur mitgeben, wenn mindestens eine Python-Aufgabe Vorschläge anbietet */
     var mitVorschlag = questions.some(function (q) { return q.type === 'python' && q.py.vervoll !== false; });
-    var pyHtml = questions.some(function (q) { return q.type === 'python'; }) ? '<script>' + editorJs() + '</' + 'script>\n' + window.SMU_PYRUN.TEILE.filter(function (t) { return mitVorschlag || (t !== 'jedi' && t !== 'parso'); }).map(function (t) {
+    /* numpy und Pillow (je rund 1–4 MB) nur, wenn eine Python-Aufgabe sie verwendet */
+    var pyCode = questions.filter(function (q) { return q.type === 'python'; }).map(function (q) {
+      return [q.py.start, q.py.dateien, q.py.tests, q.py.muster, q.py.fix].concat((q.py.mutanten || []).map(function (m) { return m.dateien; })).join('\n');
+    }).join('\n');
+    var PAK = window.SMU_PYRUN.PAKETE;
+    var pyHtml = questions.some(function (q) { return q.type === 'python'; }) ? '<script>' + editorJs() + '</' + 'script>\n' + window.SMU_PYRUN.TEILE.filter(function (t) {
+      if (PAK[t]) return PAK[t].test(pyCode) || (t === 'numpy' && PAK.pillow.test(pyCode));   // zeige() und Pillow-Bilder brauchen numpy
+      return mitVorschlag || (t !== 'jedi' && t !== 'parso');
+    }).map(function (t) {
       return '<script type="text/plain" id="smu-py-' + t + '">' + document.getElementById('smu-py-' + t).textContent + '</' + 'script>';
     }).join('\n') : '';
     /* Ein einziger Durchlauf: Eingesetzter Text wird nicht noch einmal nach Platzhaltern durchsucht */

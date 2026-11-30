@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- **Python-Aufgaben mit NumPy, Pillow und Bildern:** Importiert eine Aufgabe `numpy` oder `PIL`, kommen die Pakete offline in die Schüler-Datei (rund 3 bzw. 1 MB, sonst nicht). Bilder und Datendateien lassen sich an eine Aufgabe anhängen und liegen beim Ausführen neben dem Code (`Image.open("frame_1.png")`), unverändert und im Dateibaum als Bild zu sehen. `zeige(feld)` und `display(bild)` zeigen Bilder in der Ausgabe an ihrer Stelle zwischen der `print`-Ausgabe, wie in Jupyter.
 - **Wischgesten gesperrt und protokolliert:** Das Wischen mit zwei Fingern am Touchpad blättert im Test nicht mehr zurück (Chrome, Edge). Zurück im Browser, Alt+Links/Rechts und die Seitentasten der Maus bleiben auf der Testseite. Will der Browser die Seite trotzdem verlassen, fragt er vorher nach. Jeder Versuch steht als „Seite verlassen versucht (Zurück, Wischgeste)“ im Protokoll.
 
 - **Python-Aufgaben: Code schreiben.** Neue Art neben „Unit-Test schreiben“: Schüler schreiben Code, die Tests der Lehrkraft prüfen ihn. Punkte gibt es nach dem Anteil der bestandenen Tests. Die Tests sind wahlweise für Schüler sichtbar. Ohne weitere Dateien ist die Aufgabe eine einfache Code-Zelle. „▶ Ausführen“ zeigt die `print`-Ausgabe und, wenn eingestellt, wie viele Tests bestehen. Testklassen im Code der Schüler zählen nicht mit, `input()` meldet eine klare Fehlermeldung.

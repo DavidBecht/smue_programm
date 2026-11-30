@@ -22,10 +22,18 @@ const zlib = require('zlib');
 const packen = t => zlib.gzipSync(Buffer.from(t), { level: 9 }).toString('base64');
 const PY = V + 'pyodide/';
 const asm = R(PY + 'pyodide.asm.mjs').replace(/export default _createPyodideModule;?\s*$/, 'self._createPyodideModule=_createPyodideModule;').split('import.meta.url').join('"https://smu.invalid/pyodide.asm.mjs"');
+const pyLock = JSON.parse(R(PY + 'pyodide-lock.json'));
+const wheel = n => {
+  const f = pyLock.packages[n].file_name, b = fs.readFileSync(path.join(__dirname, 'vendor', f));
+  if (require('crypto').createHash('sha256').update(b).digest('hex') !== pyLock.packages[n].sha256) throw new Error('vendor/' + f + ' passt nicht zu pyodide-lock.json');
+  return b;
+};
 const pyTeile = Object.entries({
   asm, loader: R(PY + 'pyodide.js'), wasm: fs.readFileSync(path.join(__dirname, PY + 'pyodide.asm.wasm')),
   stdlib: fs.readFileSync(path.join(__dirname, PY + 'python_stdlib.zip')), lock: R(PY + 'pyodide-lock.json'),
-  jedi: fs.readFileSync(path.join(__dirname, 'vendor/jedi.zip')), parso: fs.readFileSync(path.join(__dirname, 'vendor/parso.zip'))
+  jedi: fs.readFileSync(path.join(__dirname, 'vendor/jedi.zip')), parso: fs.readFileSync(path.join(__dirname, 'vendor/parso.zip')),
+  /* Fertige Pyodide-Wheels (Dateiname und SHA-256 wie in pyodide-lock.json), nur für Aufgaben, die sie importieren */
+  numpy: wheel('numpy'), pillow: wheel('pillow')
 }).map(([n, t]) => `<script type="text/plain" id="smu-py-${n}">${packen(t)}</script>`).join('\n');
 
 /* Code-Editor: CodeMirror 6, zu einem Skript gebündelt. Kommt nur in Schüler-Dateien mit Python-Aufgaben. */
