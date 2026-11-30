@@ -65,7 +65,7 @@
     check: 'Prüfknopf benutzt', paste: 'Einfügen', copy: 'Kopieren', menu: 'Rechtsklick', key: 'Tastenkürzel', tried: 'Tastenkürzel versucht (gesperrt)', screen: 'Vollbild verlassen',
     panel: 'Seitenleiste oder Entwicklertools', size: 'Fenstergröße', ext: 'Fremde Inhalte auf der Seite', burst: 'Text auf einmal eingetragen',
     back: 'Antwort kurz nach der Rückkehr', idle: 'Keine Aktivität', reload: 'Seite neu geladen', monitor: 'Zweiter Bildschirm',
-    reveal: 'Frage aufgelöst', skip: 'Frage übersprungen', nofs: 'Kein Vollbild möglich'
+    reveal: 'Frage aufgelöst', skip: 'Frage übersprungen', nofs: 'Kein Vollbild möglich', nav: 'Seite verlassen versucht (Zurück, Wischgeste)'
   };
   var lastLog = {}, seenOnce = {};
   function logging() { return M.logBlur && S && S.phase === 'test'; }
@@ -303,6 +303,7 @@
       order: order, opts: opts, answers: {}, blurs: 0, log: [], fsOk: !!fsOk, checks: {}, checked: {}, revealed: {}, browser: BROWSER_NAME[browser()] };
     if (M.fullscreen && !fsOk) logE('nofs', 'Vollbild war auf diesem Gerät nicht möglich');
     save();
+    falleStellen();
     viewTest();
   }
 
@@ -1017,9 +1018,64 @@
 
   /* Neu laden ist kein Fensterwechsel */
   var leaving = false;
-  window.addEventListener('beforeunload', function () {
+  window.addEventListener('beforeunload', function (e) {
     leaving = true;
-    if (S && S.phase === 'test') { S.closedAt = Date.now(); save(); }   // fuer das Protokoll beim Wiederoeffnen
+    if (S && S.phase === 'test') {
+      S.closedAt = Date.now(); save();   // fuer das Protokoll beim Wiederoeffnen
+      /* Rückfrage des Browsers, falls doch weg navigiert wird (Wischgeste, Zurück) */
+      if (!M.preview) { e.preventDefault(); e.returnValue = ''; }
+    }
+  });
+  /* Wird nach der Rückfrage geblieben, gilt ein späteres Verlassen wieder als Fensterwechsel */
+  window.addEventListener('focus', function () { leaving = false; });
+  document.addEventListener('pointerdown', function () { leaving = false; }, true);
+
+  /* ---------- Zurück im Verlauf: Wischgeste am Touchpad, Maustasten, Alt+Links ----------
+     Das CSS (overscroll-behavior) schaltet das Wischen in Chrome und Edge ab. Als zweite Sicherung liegt
+     ein eigener Verlaufseintrag über der Seite: Zurück landet dort und bleibt im Test. Chrome überspringt
+     Einträge, die ohne Benutzeraktion entstanden sind, deshalb wird die Falle bei der nächsten Eingabe neu gestellt. */
+  var falleNeu = true;
+  function falleStellen() {
+    try { history.pushState({ smuFalle: Date.now() }, '', location.href); falleNeu = false; } catch (x) { /* ohne Verlauf (z. B. Sandbox) */ }
+  }
+  window.addEventListener('popstate', function () {
+    if (!S || S.phase !== 'test') return;
+    logE('nav', 'Zurück im Browser versucht (Wischgeste, Zurück-Taste oder Maustaste) – gesperrt');
+    falleStellen(); falleNeu = true;
+  });
+  ['pointerdown', 'keydown'].forEach(function (t) {
+    document.addEventListener(t, function () { if (falleNeu && S && S.phase === 'test') falleStellen(); }, true);
+  });
+  /* Seitliches Wischen mit zwei Fingern, das an keinem Bereich mehr scrollen kann: das wäre Zurück/Vor */
+  function kannSeitlich(el, dx) {
+    for (; el && el.nodeType === 1; el = el.parentElement) {
+      var ov = getComputedStyle(el).overflowX;
+      if (el !== document.documentElement && ov !== 'auto' && ov !== 'scroll') continue;
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    }
+    return false;
+  }
+  var wisch = null;
+  document.addEventListener('wheel', function (e) {
+    if (!S || S.phase !== 'test' || e.ctrlKey) return;
+    var now = Date.now();
+    if (!wisch || now - wisch.t > 400) wisch = { sum: 0, t: now, done: false };
+    wisch.t = now;
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || kannSeitlich(e.target, e.deltaX)) return;
+    wisch.sum += e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+    if (!wisch.done && Math.abs(wisch.sum) > 200) {
+      wisch.done = true;
+      logE('nav', 'Wischgeste am Touchpad (' + (wisch.sum < 0 ? 'Zurück' : 'Vor') + ') – gesperrt', qnr(e.target));
+    }
+  }, { passive: true, capture: true });
+  /* Seitentasten der Maus (Zurück/Vor): Chrome navigiert beim Loslassen, das lässt sich abfangen */
+  ['mousedown', 'mouseup', 'auxclick'].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      if (!S || S.phase !== 'test' || (e.button !== 3 && e.button !== 4)) return;
+      e.preventDefault();
+      if (t === 'mouseup') logE('nav', 'Maustaste ' + (e.button === 3 ? 'Zurück' : 'Vor') + ' – gesperrt', qnr(e.target));
+    }, true);
   });
   window.addEventListener('blur', noteLeave);
   window.addEventListener('focus', noteBack);
@@ -1074,6 +1130,10 @@
     if (k !== 'meta' && k !== 'os') winAllein = false;
     var P = e.metaKey ? 'Cmd' : 'Strg';
     if (mod && k === 'f' && U && U.offen()) { e.preventDefault(); U.suche(); return; }   // Suche in den Unterlagen
+    /* Zurück/Vor im Verlauf würde den Test verlassen: immer gesperrt */
+    var nav = k === 'browserback' ? 'Zurück-Taste' : k === 'browserforward' ? 'Vor-Taste'
+      : e.altKey && !mod && k === 'arrowleft' ? 'Alt+Links (Seite zurück)' : e.altKey && !mod && k === 'arrowright' ? 'Alt+Rechts (Seite vor)' : '';
+    if (nav) { e.preventDefault(); logE('nav', nav + ' – gesperrt', qnr(e.target)); return; }
     if (k === 'f12') name = 'F12 (Entwicklertools)';
     else if (mod && e.shiftKey && (k === 'i' || k === 'j' || k === 'c')) name = P + '+Umschalt+' + k.toUpperCase() + ' (Entwicklertools)';
     else if (mod && e.altKey && (k === 'i' || k === 'j' || k === 'c')) name = P + '+Alt+' + k.toUpperCase() + ' (Entwicklertools)';

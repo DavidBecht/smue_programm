@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- **Wischgesten gesperrt und protokolliert:** Das Wischen mit zwei Fingern am Touchpad blättert im Test nicht mehr zurück (Chrome, Edge). Zurück im Browser, Alt+Links/Rechts und die Seitentasten der Maus bleiben auf der Testseite. Will der Browser die Seite trotzdem verlassen, fragt er vorher nach. Jeder Versuch steht als „Seite verlassen versucht (Zurück, Wischgeste)“ im Protokoll.
 - **Größere Eingabefelder im Entwurf:** Tabellenzellen sind breiter und wachsen in Chrome und Edge mit dem Inhalt mit (bis etwa 26 Zeichen). Fragetext, Lückentext und die Felder für richtige und falsche Antworten sind höher und wachsen beim Tippen mit. Der Arbeitsbereich ist breiter (1440 statt 1180 Pixel).
 - **Art der Lösung als Auswahl:** Unter jeder gelben Tabellenzelle wählt man Text, bin, hex, dez oder bytes, bei bin auch die Mindestzahl der Stellen. Unter Lösungen mit Typ zeigt der Editor, welche Schreibweisen als richtig zählen, warnt bei Fallstricken (z. B. `bytes:111000` wird als hex gelesen) und markiert ungültige Werte rot. Mit einer ungültigen Lösung lässt sich keine Schüler-Datei erzeugen. Die Kurzantwort zeigt denselben Hinweis.
 - **Antworten auch bei „anderer Test“:** Gehört ein PDF zu einem anderen Test mit denselben Fragen (Vorschau oder früher erzeugte Schüler-Datei aus demselben Entwurf), zeigt „Abgaben prüfen“ trotzdem Antworten und Punkte, bewertet mit den Lösungen der geladenen Kontrolldatei. Der Status bleibt „anderer Test“, ein Hinweis sagt, dass die Echtheit nicht geprüft ist, eine Note gibt es nicht.

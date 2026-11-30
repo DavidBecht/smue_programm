@@ -128,6 +128,35 @@ module.exports = async function () {
     const s = await test(ctx, basis()); await wegMit(s, ['Control', 'Alt']); const r = await abgeben(s); await s.close(); return String(/Testfenster verlassen \(vermutlich Strg\+Alt\+Entf\) bis/.test(pdfText(r.pdf)));
   });
 
+  klasse('P3 Zurück im Verlauf: Wischgeste, Maustasten, Alt+Links');
+  const url = s => s.evaluate(() => location.href);
+  await fall('ÄK-ZU01', 'Wischen am Touchpad ist per CSS abgeschaltet', 'none', async () => { const s = await test(ctx, basis()); const r = await s.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX); await s.close(); return r; });
+  await fall('ÄK-ZU02', 'Zurück im Browser bleibt im Test und wird protokolliert', 'true|1', async () => {
+    const s = await test(ctx, basis()); const u = await url(s); await s.click('body'); await s.goBack({ timeout: 2000 }).catch(() => null); await warte(150);
+    const bleibt = await url(s) === u && await s.locator('.uhr').count() === 1; const e = await eintraege(s, 'nav'); await s.close(); return bleibt + '|' + e.length;
+  });
+  await fall('ÄK-ZU03', 'Zweimal Zurück: Falle wird neu gestellt', 'true', async () => {
+    const s = await test(ctx, basis()); const u = await url(s);
+    for (let i = 0; i < 2; i++) { await s.click('body'); await s.goBack({ timeout: 2000 }).catch(() => null); await warte(150); }
+    const r = await url(s) === u && await s.locator('.uhr').count() === 1; await s.close(); return String(r);
+  });
+  await fall('ÄK-ZU04', 'Seitliche Wischgeste wird protokolliert', 'true', async () => {
+    const s = await test(ctx, basis()); await s.mouse.move(400, 300); for (let i = 0; i < 6; i++) await s.mouse.wheel(-60, 0);
+    await warte(100); const e = await eintraege(s, 'nav'); await s.close(); return String(e.length === 1 && /Wischgeste am Touchpad \(Zurück\)/.test(e[0].text));
+  });
+  await fall('GW-ZU01', 'Senkrechtes Scrollen ist keine Wischgeste', '0', async () => {
+    const s = await test(ctx, basis()); await s.mouse.move(400, 300); for (let i = 0; i < 6; i++) await s.mouse.wheel(10, 120);
+    await warte(100); const e = await eintraege(s, 'nav'); await s.close(); return String(e.length);
+  });
+  await fall('GW-ZU02', 'Kurzes seitliches Wischen (unter der Schwelle) bleibt ohne Eintrag', '0', async () => {
+    const s = await test(ctx, basis()); await s.mouse.move(400, 300); await s.mouse.wheel(-80, 0);
+    await warte(100); const e = await eintraege(s, 'nav'); await s.close(); return String(e.length);
+  });
+  await fall('ÄK-ZU05', 'Alt+Links gesperrt und protokolliert', 'true', async () => {
+    const s = await test(ctx, basis()); const u = await url(s); await s.keyboard.press('Alt+ArrowLeft'); await warte(150);
+    const e = await eintraege(s, 'nav'); const r = await url(s) === u && e.some(x => /Alt\+Links/.test(x.text)); await s.close(); return String(r);
+  });
+
   klasse('D1 Kontrolldatei, Auswahlfelder, Anleitung');
   await fall('ÄK-DO01', 'Kontrolldatei ist eingerückt', 'true', async () => { const { j } = await beide(ctx, basis()); return String(/^\{\n  "art": "smue-kontrolle"/.test(fs.readFileSync(j, 'utf8'))); });
   await fall('ÄK-DO02', 'Eingerückte Kontrolldatei lädt im Prüf-Tool', 'true', async () => {
