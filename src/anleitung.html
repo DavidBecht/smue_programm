@@ -109,7 +109,7 @@
     <p>In der Auswertung sehen Schüler die Tabelle mit grünen und roten Zellen, bei falschen Zellen mit der Lösung, wenn Lösungen gezeigt werden.</p>
 
     <h3>Python: Code schreiben oder Unit-Test schreiben</h3>
-    <p>Python läuft im Browser, ganz ohne Internet und Installation. Der erste Start dauert einige Sekunden, ein Lauf wird nach 10 Sekunden abgebrochen. <code>input()</code> gibt es nicht (keine Tastatureingabe), Werte kommen als Parameter. Eine Python-Aufgabe hat eine von zwei Arten:</p>
+    <p>Python läuft im Browser, ganz ohne Internet und Installation. Der erste Start dauert einige Sekunden, ein Lauf wird nach 10 Sekunden abgebrochen. <code>input()</code> gibt es nicht (keine Tastatureingabe), Werte kommen als Parameter. Fehlermeldungen zeigen nur Zeilen aus den Dateien der Aufgabe, mit der fehlerhaften Codezeile und <code>^^^</code> darunter. Eine Python-Aufgabe hat eine von zwei Arten:</p>
 
     <h4>Code schreiben, deine Tests prüfen ihn</h4>
     <p>Die Schüler schreiben Code in ihre Datei (voreingestellt <code>loesung.py</code>) und führen ihn mit „▶ Ausführen“ aus. Sie sehen die Ausgabe von <code>print</code>. Gibt es keine weiteren Dateien, ist die Aufgabe eine einfache Code-Zelle ohne Dateibaum.</p>
@@ -118,7 +118,7 @@
       <li><b>Weitere Dateien</b> (optional): Code, den die Schüler lesen und verwenden, aber nicht ändern.</li>
       <li><b>Tests</b>: eine Datei mit <code>unittest</code>, die den Code der Schüler importiert, z. B. <code>from loesung import ist_schaltjahr</code>.</li>
       <li><b>Tests für Schüler sichtbar</b>: Dann steht die Testdatei zum Lesen im Dateibaum und die volle Ausgabe der Tests unter der Ausgabe.</li>
-      <li><b>Nach dem Ausführen zeigen …</b>: Schüler sehen, wie viele Tests bestehen und wie viele Punkte das gibt. Die Tests kommen dafür versiegelt in die Schüler-Datei. Unsichtbar und ohne diese Option stecken die Tests nur in der Kontrolldatei.</li>
+      <li><b>Nach dem Ausführen zeigen …</b>: Schüler sehen, wie viele Tests bestehen und wie viele Punkte das gibt. Die Schüler-Datei bewertet die Aufgabe dann auch bei der Abgabe. Die Tests kommen dafür versiegelt in die Schüler-Datei. Unsichtbar und ohne diese Option stecken die Tests nur in der Kontrolldatei.</li>
       <li><b>Musterlösung</b>: „Aufgabe testen“ prüft, ob sie alle Tests besteht und ob die Vorlage allein schon Punkte bekommt.</li>
     </ul>
     <p><b>Punkte:</b> Anteil der bestandenen Tests, volle Punkte nur, wenn alle bestehen. Viele kleine Testmethoden geben feinere Teilpunkte als eine große. Lässt sich der Code nicht laden (z. B. Syntaxfehler), gibt es 0 Punkte. Testklassen im Code der Schüler zählen nicht mit.</p>
@@ -133,9 +133,12 @@
       <li><b>Musterlösung</b>: Mit „Aufgabe testen“ prüfst du, ob sie rot und grün wird und jeden Mutanten entlarvt.</li>
     </ul>
     <p>Mehrere Dateien stehen in einem Feld, jede beginnt mit <code># === datei: ordner/name.py ===</code>.</p>
-    <p><b>Punkte:</b> Der Test eines Schülers muss am fehlerhaften Code rot und an der Reparatur grün sein, sonst gibt es 0. Jeder übersehene Mutant kostet seinen Anteil. Verbindlich bewertet wird unter „Abgaben prüfen“. Auf der Seite nach der Abgabe und im PDF stehen für diese Aufgaben noch keine Punkte und keine Note.</p>
-    <p><b>Punkte nach dem Ausführen zeigen</b> (voreingestellt an): Schüler sehen bei jedem Lauf, wie viele Punkte ihr Test bringen würde. Dafür kommen Reparatur und Mutanten versiegelt in die Schüler-Datei. Das ist wie bei den Lösungen der anderen Fragen eine Hürde und kein sicherer Schutz: Wer sich auskennt, kann sie auslesen. Für Prüfungen, bei denen das zählt, schaltest du die Option aus.</p>
+    <p><b>Punkte:</b> Der Test eines Schülers muss am fehlerhaften Code rot und an der Reparatur grün sein, sonst gibt es 0. Jeder übersehene Mutant kostet seinen Anteil. Verbindlich bewertet wird unter „Abgaben prüfen“.</p>
+    <p><b>Punkte nach dem Ausführen zeigen</b> (voreingestellt an): Schüler sehen bei jedem Lauf, wie viele Punkte ihr Test bringen würde, und nach der Abgabe ihre Punkte (siehe unten). Dafür kommen Reparatur und Mutanten versiegelt in die Schüler-Datei. Das ist wie bei den Lösungen der anderen Fragen eine Hürde und kein sicherer Schutz: Wer sich auskennt, kann sie auslesen. Für Prüfungen, bei denen das zählt, schaltest du die Option aus.</p>
     <p><b>Parameterhilfe:</b> In den Klammern eines Aufrufs zeigt der Editor die Parameter (zusammen mit den Vorschlägen abschaltbar). <b>Kopieren:</b> Auch bei gesperrter Zwischenablage darf Code aus der Aufgabe und aus dem eigenen Test in den eigenen Test eingefügt werden, Text von außen nicht.</p>
+    <h4>Punkte und Note nach der Abgabe</h4>
+    <p>Ist „Punkte nach dem Ausführen zeigen“ an, wertet die Schüler-Datei die Aufgabe bei der Abgabe selbst aus. Das dauert einige Sekunden. Ergebnisseite und PDF zeigen dann Punkte und, mit Notenschlüssel, die Note. Ist die Option aus, steht dort „bewertet die Lehrkraft“, und eine Note gibt es für diesen Test noch nicht.</p>
+    <p>„Abgaben prüfen“ führt den Code immer mit der Kontrolldatei neu aus. Weicht eine Punktzahl von der im Schüler-PDF ab, steht ein Hinweis dabei, und es gilt der nachgerechnete Wert.</p>
     <h4>NumPy, Pillow und Bilder</h4>
     <p>Importiert eine Python-Aufgabe <code>numpy</code> oder <code>PIL</code>, kommen diese Pakete in die Schüler-Datei (numpy rund 3 MB, Pillow rund 1 MB, der erste Start dauert dann etwas länger). Andere Pakete wie scipy oder matplotlib gibt es nicht.</p>
     <ul>
@@ -195,6 +198,7 @@
       <tbody>
         <tr><td>Nach der Abgabe nur die Punkte zeigen</td><td>Am Bildschirm nur Punkte, Prozent und Note, keine Übersicht der Fragen.</td></tr>
         <tr><td>PDF: Vollständig</td><td>Alle Antworten mit ✓/✗ und Punkten je Frage, Lösungen nur, wenn du sie freigibst.</td></tr>
+        <tr><td>PDF: Nur Punkte</td><td>Je Frage nur die erste Zeile der Angabe, ✓/✗ und Punkte, dazu Summe und Note. Keine Angabe, keine Antworten, kein Code, keine Lösungen. Gilt für Ergebnisseite und PDF.</td></tr>
         <tr><td>PDF: Ohne Bewertung</td><td>Nur die eigenen Antworten, ohne ✓/✗, Punkte je Frage und Lösungen.</td></tr>
         <tr><td>PDF: Nur Abgabebestätigung</td><td>Gesamtpunkte, keine Antworten.</td></tr>
       </tbody>

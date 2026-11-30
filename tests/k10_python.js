@@ -313,6 +313,11 @@ module.exports = async function () {
     await m.close();
     return [punkte, status, nach.earned, nach.hinweise.length].join('|');
   });
+  await fall('ÄK-PY20', 'Abgaben prüfen meldet, wenn die Python-Punkte im Schüler-PDF vom Nachrechnen abweichen; es gilt der nachgerechnete Wert', '4|1|true', () => p.evaluate(async (q) => {
+    const abgabe = { status: 'echt', hinweise: [], max: 4, pyAngezeigt: { [q.id]: 1 }, fragen: [{ id: q.id, type: 'python', status: 'offen', antwort: q.py.muster, max: 4, earned: 0 }] };
+    const e = await window.SMU.pythonNachtragen(abgabe, { questions: [q], grading: null }, window.SMU_PYRUN.neu);
+    return [e.earned, e.hinweise.length, /standen 1 Punkte, nachgerechnet sind es 4/.test(e.hinweise.join())].join('|');
+  }, codeFrage()));
   await fall('ÄK-MD01', 'Markdown im Fragetext: Überschrift, fett, Code, Liste und gefärbter Python-Block; __init__ bleibt', 'Verdoppeln|verdopple(x)|verdopple(2),__init__|2|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false })] }));
     const t = f.locator('.frage.md').first();
