@@ -42,6 +42,7 @@
         <tr><td>Richtig oder falsch</td><td>Sie beurteilen eine Aussage.</td><td>Alle Punkte oder keine.</td></tr>
         <tr><td>Lückentext</td><td>Sie füllen Lücken aus oder wählen aus einer Liste.</td><td>Die Punkte werden gleichmäßig auf die Lücken verteilt.</td></tr>
         <tr><td>Python</td><td>Sie schreiben Code in einer kleinen IDE und führen ihn im Browser aus.</td><td>Code: Anteil deiner Tests, die bestehen. Unit-Test: rot am Fehler, grün an der Reparatur, Abzug je übersehenem Mutanten.</td></tr>
+        <tr><td>MegaCard (C)</td><td>Sie schreiben main.c für die MEGACARD und probieren es an der Karte im Browser aus.</td><td>Anteil der Prüfpunkte, an denen Display (und auf Wunsch LEDs) genau wie bei deiner Musterlösung aussehen.</td></tr>
         <tr><td>Tabelle ausfüllen</td><td>Sie füllen die gelben Zellen einer Tabelle aus, frei oder mit Auswahl.</td><td>Die Punkte werden gleichmäßig auf die Zellen verteilt.</td></tr>
       </tbody>
     </table></div>
@@ -147,6 +148,17 @@
       <li><b>Erwartete Ausgabe als Bild</b>: Das Bild der Frage (wie bei allen Fragen) mit Markdown-Text „Erwartete Ausgabe“ darüber.</li>
     </ul>
     <p class="hinweis">Lies die Abgaben trotzdem: Wer sich mit Python gut auskennt, kann ein automatisches Ergebnis austricksen, zum Beispiel indem ein Test den Quelltext vergleicht, statt das Verhalten zu prüfen, oder indem Code <code>unittest</code> verändert.</p>
+
+    <h3>MegaCard: C-Programm mit Simulator</h3>
+    <p>Schüler schreiben <code>main.c</code> für die MEGACARD. Übersetzt und ausgeführt wird im Browser mit megasim-web aus MegaKit, ohne Internet und ohne Microchip Studio; die megalib ist immer dabei. Neben dem Editor steht die Karte mit Display, LEDs, Tastern S0–S3 und Poti zum Ausprobieren (Chrome oder Edge ab Version 137).</p>
+    <ul>
+      <li><b>Vorlage</b> sehen die Schüler, <b>weitere Dateien</b> (z. B. Bilder als Tabellen) nur lesend. Jede beginnt mit <code>// === datei: name.c ===</code>.</li>
+      <li><b>Ablauf</b>: je Zeile eine Zeit und was passiert, etwa <code>0.5 prüfen Start</code>, <code>1 S0 drücken</code>, <code>1.5 S0 loslassen</code>, <code>2 poti 512</code>. Die Zeit ist virtuell: <code>_delay_ms</code> zählt genau, jeder Schleifendurchlauf 1 µs. Derselbe Code ergibt deshalb immer dasselbe Bild.</li>
+      <li><b>Sollbilder</b> erzeugt der Knopf „Sollbilder erzeugen“ aus deiner Musterlösung. Die Musterlösung kommt nie in die Schüler-Datei, die Sollbilder schon (wahlweise sichtbar als „So soll es aussehen“).</li>
+      <li><b>Punkte</b>: Anteil der Prüfpunkte, an denen das Display genau stimmt (und, wenn eingestellt, die LEDs an PORTC). Bewertet wird bei der Abgabe; „Abgaben prüfen“ rechnet mit der Kontrolldatei nach und nennt die Prüfpunkte, die nicht stimmen.</li>
+      <li>Wie auf der Karte wirken Taster nur, wenn ihr Pin Eingang mit Pull-up ist. Ton ist nicht zu hören.</li>
+    </ul>
+    <p>Eine Schüler-Datei mit MegaCard-Aufgabe ist rund 2,4 MB groß (Compiler und Simulator rund 1 MB).</p>
 
     <h3>Bilder einfügen</h3>
     <p>Jede Frage kann ein Bild haben. Klicke bei der Frage auf „Bild hinzufügen“, ziehe das Bild in die Frage oder setze den Cursor in die Frage und füge es mit Strg+V ein. Möglich sind JPG, PNG, GIF und WebP bis 25 MB.</p>

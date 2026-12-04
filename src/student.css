@@ -183,6 +183,29 @@ body.u-zieht, body.u-zieht * { cursor: col-resize !important; user-select: none;
   .ide-koerper { grid-template-columns: minmax(0, 1fr); }
   .ide-baum { order: -1; border-left: 0; border-bottom: 1px solid var(--linie); }
 }
+.ide .cm-signatur-text { font-family: var(--text-font, inherit); font-size: 12.5px; color: var(--leise); margin-top: 2px; }
+.ide .cm-lintRange-error { background-image: none; text-decoration: underline wavy #d92d20; }
+/* MegaCard-Aufgabe: Editor links, Karte rechts, Prüfpunkte darunter */
+.ide.mc .mc-koerper { display: grid; grid-template-columns: minmax(0, 1fr) 404px; }
+.ide.mc .ide-flaechen, .ide.mc .ide-flaeche { height: 520px; }
+.mc-rechts { border-left: 1px solid var(--linie); background: var(--feld); padding: 6px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mc-karte { display: block; border-radius: 4px; outline-offset: 2px; touch-action: none; }
+.mc-karte:focus-visible { outline: 2px solid var(--tinte); }
+.ide.mc .mc-meldung { height: auto; min-height: 60px; max-height: 200px; margin: 0; }
+.mc-meldung.fehler { color: #d92d20; }
+.mc-ergebnis { padding: 0 8px 8px; }
+.mc-ergebnis:empty { display: none; }
+.mc-paar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.mc-paar > div { display: grid; gap: 2px; }
+.mc-paar .k { font-size: 12px; color: var(--leise); }
+.mc-punkt { margin: 8px 0 0; }
+.mc-punkt figcaption { font-weight: 700; margin-bottom: 4px; }
+.mc-punkt.full figcaption { color: #0b6e4f; }
+.mc-punkt.wrong figcaption { color: #d92d20; }
+.mc-bild { display: block; image-rendering: pixelated; border-radius: 3px; }
+.mc-soll { margin: 6px 0; }
+.mc-soll summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 1000px) { .ide.mc .mc-koerper { grid-template-columns: minmax(0, 1fr); } .mc-rechts { border-left: 0; border-top: 1px solid var(--linie); } }
 .tok-wort { color: #8a1c9c; font-weight: 700; }
 .tok-text { color: #0b6e4f; }
 .tok-zahl { color: #9a4d00; }

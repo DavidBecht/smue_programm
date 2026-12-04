@@ -288,6 +288,91 @@
     }).then(function () { e.punkte = pyPunkte(q, e); return e; });
   }
 
+  /* ---------- MegaCard-Aufgaben (C): Schüler schreiben main.c, megasim-web (MEGASIM) führt es aus ----------
+     q.mc = { start, dateien, muster, ablauf, soll: [{ name, zeit, bild, portc }], leds, zeigen, punkteZeigen, vervoll }
+     dateien: vorgegebene Dateien in einem Text, jede beginnt mit "// === datei: pfad/name.c ===".
+     ablauf: je Zeile "Zeit Aktion", z. B. "0.5 prüfen Start", "1 S0 drücken", "1.2 S0 loslassen", "2 poti 512".
+     soll: was die Musterlösung an jedem Prüfpunkt zeigt (Bildspeicher Base64, 1024 Byte), vom Lehrer-Programm erzeugt. */
+  var MC_KOPF = /^\/\/\s*===\s*datei:\s*(.+?)\s*===\s*$/i;
+  function mcDateien(text) {
+    var out = {}, name = null, zeilen = [];
+    function ende() { if (name) out[name] = zeilen.join('\n').replace(/\n*$/, '\n'); zeilen = []; }
+    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (z) {
+      var m = MC_KOPF.exec(z);
+      if (m) { ende(); name = m[1].replace(/\\/g, '/').replace(/^\/+/, ''); } else zeilen.push(z);
+    });
+    ende();
+    return out;
+  }
+  function mcProjekt(q, code) { var d = mcDateien(q.mc.dateien); d['main.c'] = String(code == null ? '' : code); return d; }
+  function mcAblauf(text) {
+    var r = { schritte: [], namen: [], bis: 0, fehler: [] };
+    String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (roh, i) {
+      var z = roh.replace(/#.*$/, '').trim();
+      if (!z) return;
+      var m = /^(\d+(?:[.,]\d+)?)\s*s?\s+(.*)$/.exec(z), was = m ? m[2].trim() : '', zeit = m ? Number(m[1].replace(',', '.')) : NaN, t;
+      if (!m || !(zeit >= 0) || zeit > 60) { r.fehler.push('Zeile ' + (i + 1) + ': Am Anfang steht die Zeit in Sekunden (0 bis 60), z. B. „1.5 S0 drücken“.'); return; }
+      if ((t = /^pr(ü|ue)fen\b\s*(.*)$/i.exec(was))) {
+        var name = t[2].trim() || 'Prüfpunkt ' + (r.namen.length + 1);
+        if (r.namen.indexOf(name) >= 0) { r.fehler.push('Zeile ' + (i + 1) + ': Den Prüfpunkt „' + name + '“ gibt es schon.'); return; }
+        r.namen.push(name); r.schritte.push({ zeit: zeit, pruefen: name });
+      } else if ((t = /^S([0-3])\s+(dr(ü|ue)cken|loslassen|los)$/i.exec(was))) {
+        r.schritte.push({ zeit: zeit, taste: Number(t[1]), gedrueckt: /^dr/i.test(t[2]) });
+      } else if ((t = /^poti\s+(\d+)$/i.exec(was)) && Number(t[1]) <= 1023) {
+        r.schritte.push({ zeit: zeit, poti: Number(t[1]) });
+      } else { r.fehler.push('Zeile ' + (i + 1) + ': „' + was + '“ verstehe ich nicht. Möglich: prüfen [Name], S0 drücken, S0 loslassen, poti 0 bis 1023.'); return; }
+      r.bis = Math.max(r.bis, zeit);
+    });
+    if (!r.namen.length && !r.fehler.length) r.fehler.push('Es fehlt mindestens eine Zeile mit „prüfen“, z. B. „1 prüfen“.');
+    return r;
+  }
+  function mcB64(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
+  function mcBytes(b64) { var s = atob(String(b64 || '')), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function mcAbweichung(a, b) {
+    var n = 0;
+    for (var i = 0; i < 1024; i++) for (var x = (a[i] ^ b[i]) & 255; x; x &= x - 1) n++;
+    return n;
+  }
+  /* Führt code mit den vorgegebenen Dateien aus und vergleicht jeden Prüfpunkt mit der Musterlösung.
+     M = MEGASIM (megasim-web). Synchron: Übersetzen und virtuelle Zeit brauchen keine Wartezeit. */
+  function mcLauf(q, code, M) {
+    var a = mcAblauf(q.mc.ablauf), u = M.uebersetzen(mcProjekt(q, code));
+    if (!u.ok) return { uebersetzt: false, fehler: u.fehler, meldungen: u.meldungen, ergebnisse: [] };
+    var e = M.ablauf(u.wasm, { schritte: a.schritte, bis: a.bis });
+    return { uebersetzt: true, absturz: e.fehler || '', ergebnisse: e.pruefungen.map(function (p) { return { name: p.name, zeit: p.zeit, bild: p.bild, portc: p.portc }; }) };
+  }
+  function mcPruefen(q, code, M) {
+    var l = mcLauf(q, code, M), soll = q.mc.soll || [], max = maxPoints(q);
+    var x = { uebersetzt: l.uebersetzt, fehler: l.fehler || '', meldungen: l.meldungen || [], absturz: l.absturz || '', punkte: 0, gleich: 0, anzahl: soll.length, punkteListe: [] };
+    soll.forEach(function (s) {
+      var ist = l.ergebnisse.filter(function (p) { return p.name === s.name; })[0];
+      var bild = ist ? mcAbweichung(ist.bild, mcBytes(s.bild)) : 1024 * 8, leds = !q.mc.leds || (ist && ist.portc === s.portc);
+      var ok = !!ist && bild === 0 && leds;
+      if (ok) x.gleich++;
+      x.punkteListe.push({ name: s.name, gleich: ok, abweichung: bild, leds: q.mc.leds ? !!(ist && ist.portc === s.portc) : null, ist: ist ? mcB64(ist.bild) : '', portc: ist ? ist.portc : null });
+    });
+    x.punkte = x.anzahl && l.uebersetzt ? partialPoints(x.gleich / x.anzahl, max, x.gleich === x.anzahl) : 0;
+    return x;
+  }
+  /* Nach pruefen(): rechnet MegaCard-Antworten mit megasim-web nach (synchron) */
+  function megacardNachtragen(r, K, M) {
+    var offen = (r.fragen || []).filter(function (f) { return f.type === 'megacard' && f.status === 'offen'; });
+    if (!offen.length) return r;
+    if (!M) { r.note = null; r.hinweise.push('Die MegaCard-Aufgaben konnten nicht ausgeführt werden: Der Simulator fehlt.'); return r; }
+    offen.forEach(function (f) {
+      var q = K.questions.filter(function (x) { return x.id === f.id; })[0], e = mcPruefen(q, String(f.antwort), M);
+      f.mc = e; f.earned = e.punkte; f.status = e.punkte >= f.max ? 'full' : e.punkte > 0 ? 'partial' : 'wrong';
+      var alt = r.pyAngezeigt && r.pyAngezeigt[f.id];
+      if (typeof alt === 'number' && Math.abs(alt - e.punkte) > 1e-9) r.hinweise.push('Frage ' + (r.fragen.indexOf(f) + 1) + ' (MegaCard): Im Schüler-PDF standen ' + fmt(alt) + ' Punkte, nachgerechnet sind es ' + fmt(e.punkte) + '. Es gilt der nachgerechnete Wert.');
+    });
+    if (!(r.fragen || []).some(function (f) { return f.status === 'offen'; })) {
+      r.earned = r.fragen.reduce(function (s, f) { return s + f.earned; }, 0);
+      r.pct = r.max ? Math.floor(r.earned / r.max * 1000 + 1e-6) / 10 : 0;
+      r.note = r.status === 'fremd' ? null : gradeLabel(r.pct, K.grading);
+    }
+    return r;
+  }
+
   /* ---------- Markdown für Fragetexte: eine kleine Auswahl, HTML bleibt Text ----------
      Absätze (jeder Zeilenumbruch bleibt), # Überschriften, - und 1. Listen, > Zitate, ``` Codeblöcke ```,
      | Tabellen |, --- Linie, **fett**, *kursiv*, `Code`. Unterstriche bleiben Text, damit __init__ stehen bleibt.
@@ -430,6 +515,7 @@
       case 'single': return typeof a === 'number';
       case 'tf': return typeof a === 'boolean';
       case 'python': return String(a).trim() !== '' && String(a).trim() !== String(q.py.start || '').trim();
+      case 'megacard': return String(a).trim() !== '' && String(a).trim() !== String(q.mc.start || '').trim();
       default: return String(a).trim() !== '';
     }
   }
@@ -438,6 +524,7 @@
   function grade(q, a) {
     var max = maxPoints(q), earned = 0, given = '', solution = '', answered = isAnswered(q, a);
     switch (q.type) {
+      case 'megacard': /* wie Python: bewertet beim Abgeben und unter „Abgaben prüfen“ mit megasim-web */
       case 'python': /* bewertet erst „Abgaben prüfen“: Dort läuft der Code in einem frischen Python */
         return { earned: 0, max: max, given: answered ? String(a) : '', solution: '', status: answered ? 'offen' : 'empty' };
       case 'text':
@@ -723,7 +810,7 @@
     r.pyAngezeigt = {};
     var pyA = (r.fragen || []).reduce(function (s, f) {
       var v = P.py && P.py[f.id];
-      if (f.type !== 'python' || f.status !== 'offen' || typeof v !== 'number') return s;
+      if ((f.type !== 'python' && f.type !== 'megacard') || f.status !== 'offen' || typeof v !== 'number') return s;
       r.pyAngezeigt[f.id] = v; return s + v;
     }, 0);
     if (!P.shown || Math.abs(P.shown.earned - e - pyA) > 1e-9 || P.shown.max !== m) { r.status = 'veraendert'; r.hinweise.push('Die angezeigten Punkte (' + fmt(P.shown ? P.shown.earned : 0) + ') stimmen nicht mit den nachgerechneten überein.'); }
@@ -768,6 +855,7 @@
     parseCloze: parseCloze, gapsOf: gapsOf, tableGaps: tableGaps, tableChoices: tableChoices, choiceList: choiceList, maxPoints: maxPoints, isAnswered: isAnswered,
     grade: grade, gradeRevealed: gradeRevealed, gradeLabel: gradeLabel, hash: hash, seal: seal, unseal: unseal,
     sha256: sha256, hex: hex, hmac: hmac, b64Text: b64Text, textB64: textB64, fingerprint: fingerprint, pruefBlock: pruefBlock, pruefStelle: pruefStelle, siegeln: siegeln, pruefen: pruefen, utf8: utf8,
+    mcDateien: mcDateien, mcProjekt: mcProjekt, mcAblauf: mcAblauf, mcLauf: mcLauf, mcPruefen: mcPruefen, mcB64: mcB64, mcBytes: mcBytes, mcAbweichung: mcAbweichung, megacardNachtragen: megacardNachtragen,
     lcNeu: lcNeu, lcNorm: lcNorm, lcSchluessel: lcSchluessel, lcPruefwert: lcPruefwert, lcNachricht: lcNachricht, LC_RUNDEN: LC_RUNDEN
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

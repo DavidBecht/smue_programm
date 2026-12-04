@@ -99,6 +99,13 @@
           } else code('Vorlage für den Test', q.py.start, TEXT);
           if (sol && q.py.muster.trim()) code('Musterlösung', q.py.muster, GREEN);
           return;
+        case 'megacard':
+          var mcd = C.mcDateien(q.mc.dateien);
+          Object.keys(mcd).forEach(function (n) { code(n, mcd[n], GREY); });
+          code('Ablauf (Prüfpunkte)', q.mc.ablauf, GREY);
+          code('Deine Datei main.c', q.mc.start || ' ', TEXT);
+          if (sol && q.mc.muster.trim()) code('Musterlösung', q.mc.muster, GREEN);
+          return;
       }
     }
 

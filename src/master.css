@@ -132,3 +132,8 @@ textarea.code-feld, .py-code, .py-aus { font-family: Consolas, "Cascadia Mono", 
 .einzel tr td:nth-child(2) { min-width: 16em; }
 .py-anhang { list-style: none; margin: 0 0 6px; padding: 0; }
 .py-anhang li { display: flex; align-items: center; gap: 6px; }
+/* MegaCard-Aufgabe: Sollbilder im Editor der Lehrkraft */
+.mc-paar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.mc-paar > div { display: grid; gap: 2px; }
+.mc-paar .k { font-size: 12px; color: var(--leise); }
+.mc-bild { display: block; image-rendering: pixelated; border-radius: 3px; }

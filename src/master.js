@@ -4,7 +4,7 @@
   var STORE = 'smue-master-entwurf';
   var TYPES = {
     text: 'Kurzantwort', number: 'Zahl', single: 'Eine richtige Antwort',
-    multi: 'Mehrere richtige Antworten', tf: 'Richtig oder falsch', cloze: 'Lückentext', table: 'Tabelle ausfüllen', python: 'Python (Code oder Unit-Test)'
+    multi: 'Mehrere richtige Antworten', tf: 'Richtig oder falsch', cloze: 'Lückentext', table: 'Tabelle ausfüllen', python: 'Python (Code oder Unit-Test)', megacard: 'MegaCard (C mit Simulator)'
   };
   var seq = Date.now() % 100000;
   function uid() { return 'q' + (++seq).toString(36); }
@@ -19,6 +19,13 @@
         testsZeigen: false, muster: 'def ist_schaltjahr(jahr):\n    return jahr % 4 == 0 and (jahr % 100 != 0 or jahr % 400 == 0)\n' };
     }
   };
+  /* Vorlage einer MegaCard-Aufgabe: ein Rahmen, gefüllt und mit LED L0, solange S0 gedrückt ist */
+  var MC_START = '#include <avr/io.h>\n#include <util/delay.h>\n#include "megalib/display/display_draw.h"\n\nint main(void)\n{\n\tDDRA &= ~0x0F;   // Taster S0 bis S3 als Eingang\n\tPORTA |= 0x0F;   // mit Pull-up\n\tDDRC = 0xFF;     // LEDs als Ausgang\n\tdisplay_draw_init(128, 64, 0, 0);\n\n\twhile (1)\n\t{\n\t\tdisplay_clear_rect(0, 0, 128, 64, true);\n\t\t// Dein Code\n\n\t\tdisplay_draw_show();\n\t\t_delay_ms(20);\n\t}\n}\n';
+  function mcStandard() {
+    return { start: MC_START, dateien: '', ablauf: '0.5 prüfen Nicht gedrückt\n1 S0 drücken\n1.5 prüfen S0 gedrückt\n2 S0 loslassen\n2.5 prüfen Wieder losgelassen\n',
+      muster: MC_START.replace('\t\t// Dein Code\n', '\t\tif (!(PINA & (1 << 0)))\n\t\t{\n\t\t\tdisplay_draw_rect(44, 22, 40, 20, true);\n\t\t\tPORTC = 0x01;\n\t\t}\n\t\telse\n\t\t{\n\t\t\tdisplay_draw_rect(44, 22, 40, 20, false);\n\t\t\tPORTC = 0x00;\n\t\t}\n'),
+      soll: [], sollFuer: '', leds: true, zeigen: true, punkteZeigen: true, vervoll: true };
+  }
   function newQuestion(type) {
     var q = { id: uid(), type: type, prompt: '', points: type === 'multi' || type === 'cloze' ? 2 : 1 };
     if (type !== 'cloze') q.md = true; /* neue Fragen: Text mit Markdown */
@@ -27,6 +34,7 @@
     if (type === 'single' || type === 'multi') q.options = [{ text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }];
     if (type === 'tf') q.answer = true;
     if (type === 'python') { q.points = 4; q.py = PY_STANDARD.code(); }
+    if (type === 'megacard') { q.points = 4; q.mc = mcStandard(); }
     if (type === 'cloze') { q.caseSensitive = false; q.typo = false; }
     if (type === 'table') { q.points = 2; q.caseSensitive = false; q.typo = false; var t = truthTable(2); q.table = t.table; q.choices = t.choices; }
     return q;
@@ -89,6 +97,11 @@
       if (y && y.art === 'code') return ['dateien', 'start', 'tests', 'muster', 'datei'].every(function (k) { return typeof y[k] === 'string'; });
       return !!y && ['dateien', 'start', 'fix', 'muster'].every(function (k) { return typeof y[k] === 'string'; }) && Array.isArray(y.mutanten) &&
         y.mutanten.every(function (m) { return m && typeof m.name === 'string' && typeof m.dateien === 'string'; }) && (y.anteil === undefined || typeof y.anteil === 'number');
+    }
+    if (q.type === 'megacard') {
+      var c = q.mc;
+      return !!c && ['start', 'dateien', 'muster', 'ablauf'].every(function (k) { return typeof c[k] === 'string'; }) && Array.isArray(c.soll) &&
+        c.soll.every(function (s) { return s && typeof s.name === 'string' && typeof s.bild === 'string' && typeof s.zeit === 'number' && typeof s.portc === 'number'; });
     }
     if (q.type === 'table') {
       var t = q.table;
@@ -536,6 +549,57 @@
       }), aus];
   }
 
+  /* ---------- MegaCard-Aufgabe (C): Schüler schreiben main.c, megasim-web vergleicht Prüfpunkte mit der Musterlösung ---------- */
+  function mcSollFuer(y) { return C.hash(JSON.stringify([y.muster, y.ablauf, y.dateien, megasimVersion()])); }
+  function megasimVersion() { return window.MEGASIM ? window.MEGASIM.version + '/' + window.MEGASIM.megalib : ''; }
+  function megacardEditor(q) {
+    var p = 'q-' + q.id, y = q.mc, aus = h('div', { id: p + '-mc-ergebnis', class: 'py-pruefung mc-lehrer', 'aria-live': 'polite' });
+    function haken(id, an, text, setzen) {
+      return h('div', { class: 'schalter' }, [h('label', { class: 'haken' }, [h('input', { type: 'checkbox', id: id, checked: an, onchange: function (e) { setzen(e.target.checked); persist(); } }), h('span', { text: text })])]);
+    }
+    function sollZeigen() {
+      var aktuell = y.soll.length && y.sollFuer === mcSollFuer(y);
+      return h('div', { id: p + '-mc-soll', class: 'mc-soll-lehrer' }, [
+        h('p', { class: 'hinweis', text: !y.soll.length ? 'Noch keine Sollbilder. Sie entstehen aus der Musterlösung.' : aktuell ? y.soll.length + ' Sollbilder, passend zur Musterlösung:' : 'Die Sollbilder passen nicht mehr zu Musterlösung, Dateien oder Ablauf. Bitte neu erzeugen.' }),
+        h('div', { class: 'mc-paar' }, y.soll.map(function (s) {
+          return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s' + (y.leds ? ', LEDs ' + ('00000000' + s.portc.toString(2)).slice(-8) : '') + ')' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]);
+        }))]);
+    }
+    var sollBox = h('div', {}, [sollZeigen()]);
+    var knopf = h('button', { class: 'btn klein', type: 'button', id: p + '-mc-erzeugen', text: 'Sollbilder erzeugen und Aufgabe testen', onclick: function () {
+      aus.textContent = '';
+      var zeile = function (ok, text) { aus.append(h('div', { class: ok ? 'gut' : 'schlecht', text: (ok ? '✓ ' : '✗ ') + text })); };
+      if (!window.MEGASIM) { zeile(false, 'Der Simulator fehlt in diesem Lehrer-Programm.'); return; }
+      var a = C.mcAblauf(y.ablauf);
+      if (a.fehler.length) { a.fehler.forEach(function (f) { zeile(false, f); }); return; }
+      var l = C.mcLauf(q, y.muster, window.MEGASIM);
+      if (!l.uebersetzt) { zeile(false, 'Die Musterlösung lässt sich nicht übersetzen:'); aus.append(h('pre', { class: 'py-aus', text: l.fehler })); return; }
+      if (l.absturz) { zeile(false, 'Die Musterlösung stürzt ab: ' + l.absturz); return; }
+      y.soll = l.ergebnisse.map(function (e) { return { name: e.name, zeit: e.zeit, bild: C.mcB64(e.bild), portc: e.portc }; });
+      y.sollFuer = mcSollFuer(y); persist();
+      sollBox.textContent = ''; sollBox.append(sollZeigen());
+      var leer = y.soll.filter(function (s) { return !C.mcBytes(s.bild).some(function (b) { return b; }); }).length;
+      zeile(true, 'Musterlösung: ' + y.soll.length + ' Sollbilder erzeugt' + (leer ? ', davon ' + leer + ' mit leerem Display' : '') + '.');
+      var v = C.mcPruefen(q, y.start, window.MEGASIM);
+      zeile(v.punkte === 0, 'Vorlage: ' + (v.uebersetzt ? v.gleich + ' von ' + v.anzahl + ' Prüfpunkten stimmen schon, ' + C.fmt(v.punkte) + ' Punkte' : 'lässt sich nicht übersetzen') + (v.punkte ? ' – schon die Vorlage bringt Punkte' : ''));
+      /* Zeigen alle Prüfpunkte dasselbe, prüft der Ablauf nur ein Bild (oft fehlt ein Tastendruck oder der Pull-up) */
+      if (y.soll.length > 1 && y.soll.every(function (s) { return s.bild === y.soll[0].bild && (!y.leds || s.portc === y.soll[0].portc); }))
+        zeile(false, 'Alle Prüfpunkte zeigen dasselbe. Wirken die Taster in der Musterlösung (Eingang mit Pull-up)?');
+    } });
+    return [
+      field(p + '-mc-start', 'Vorlage main.c (sehen die Schüler)', codeFeld(p + '-mc-start', y.start, 14, function (v) { y.start = v; })),
+      field(p + '-mc-dateien', 'Weitere Dateien (sehen die Schüler, nur lesen, optional)', codeFeld(p + '-mc-dateien', y.dateien, 5, function (v) { y.dateien = v; }),
+        'Jede Datei beginnt mit einer Zeile "// === datei: name.c ===", z. B. Bilder als Tabellen in bilder.c und bilder.h. Die megalib ist immer dabei: #include "megalib/display/display_draw.h".'),
+      field(p + '-mc-muster', 'Musterlösung main.c (nur im Lehrer-Programm, aus ihr entstehen die Sollbilder)', codeFeld(p + '-mc-muster', y.muster, 14, function (v) { y.muster = v; })),
+      field(p + '-mc-ablauf', 'Ablauf und Prüfpunkte', codeFeld(p + '-mc-ablauf', y.ablauf, 6, function (v) { y.ablauf = v; }),
+        'Je Zeile eine Zeit in Sekunden und was passiert: „1 prüfen Start“ vergleicht das Display mit der Musterlösung, „1.2 S0 drücken“, „1.5 S0 loslassen“, „2 poti 512“ (0 bis 1023). Taster wirken wie auf der Karte nur mit Pull-up. Punkte: Anteil der Prüfpunkte, die genau stimmen.'),
+      haken(p + '-mc-leds', !!y.leds, 'Auch die LEDs (PORTC) vergleichen', function (v) { y.leds = v; }),
+      haken(p + '-mc-zeigen', y.zeigen !== false, 'Sollbilder und Ablauf den Schülern zeigen („So soll es aussehen“)', function (v) { y.zeigen = v; }),
+      haken(p + '-mc-punkte', y.punkteZeigen !== false, 'Beim Vergleichen der Prüfpunkte die Punkte zeigen', function (v) { y.punkteZeigen = v; }),
+      haken(p + '-mc-vervoll', y.vervoll !== false, 'Autovervollständigung für Schüler (megalib, Register, eigene Namen)', function (v) { y.vervoll = v; }),
+      h('div', {}, [knopf]), aus, sollBox];
+  }
+
   /* Markdown im Fragetext: Schalter und Vorschau unter dem Textfeld */
   function mdVorschau(q) {
     var box = document.getElementById('q-' + q.id + '-md-vorschau');
@@ -574,6 +638,7 @@
         }))];
       case 'table': return tableEditor(q);
       case 'python': return pythonEditor(q);
+      case 'megacard': return megacardEditor(q);
       case 'cloze':
         return [h('div', { class: 'schalter' }, [bindCheck(p + '-gk', q, 'caseSensitive', 'Groß- und Kleinschreibung beachten'), bindCheck(p + '-typo', q, 'typo', 'Einen Tippfehler dulden')])];
     }
@@ -688,6 +753,14 @@
         if (!Object.keys(C.pyDateien(q.py.fix)).length) e.push('Trag die reparierten Dateien ein (mit "# === datei: … ===").');
         if (q.py.mutanten.some(function (m) { return !Object.keys(C.pyDateien(m.dateien)).length; })) e.push('Jeder Mutant braucht mindestens eine Datei.');
       }
+      if (q.type === 'megacard') {
+        var ab = C.mcAblauf(q.mc.ablauf);
+        if (!q.mc.muster.trim()) e.push('Die Musterlösung fehlt. Aus ihr entstehen die Sollbilder.');
+        ab.fehler.forEach(function (f) { e.push('Ablauf, ' + f); });
+        if (!ab.fehler.length && q.mc.muster.trim() && (!q.mc.soll.length || q.mc.sollFuer !== mcSollFuer(q.mc))) e.push('Erzeuge die Sollbilder (Knopf „Sollbilder erzeugen“). Musterlösung, Dateien oder Ablauf haben sich geändert.');
+        if (Object.keys(C.mcDateien(q.mc.dateien)).indexOf('main.c') >= 0) e.push('Eine weitere Datei heißt main.c. Diese Datei schreiben die Schüler.');
+        if (q.mc.dateien.trim() && !Object.keys(C.mcDateien(q.mc.dateien)).length) e.push('Bei den weiteren Dateien fehlt die Zeile "// === datei: name.c ===".');
+      }
       if (q.type === 'table') {
         var cells = C.tableGaps(q), ch = C.tableChoices(q);
         if (!cells.length) e.push('Markiere mindestens eine Zelle zum Ausfüllen.');
@@ -743,6 +816,11 @@
     /* Die Musterlösung kommt nie in die Schüler-Datei. Reparatur und Mutanten nur, wenn Schüler ihre Punkte nach dem
        Ausführen sehen sollen – dann versiegelt wie die Lösungen der anderen Fragen, ohne die Namen der Mutanten. */
     var fuerSchueler = questions.map(function (q) {
+      if (q.type === 'megacard') {
+        var m = JSON.parse(JSON.stringify(q));
+        m.mc = { start: q.mc.start, dateien: q.mc.dateien, ablauf: q.mc.ablauf, soll: q.mc.soll, leds: !!q.mc.leds, zeigen: q.mc.zeigen !== false, punkteZeigen: q.mc.punkteZeigen !== false, vervoll: q.mc.vervoll !== false };
+        return m;
+      }
       if (q.type !== 'python') return q;
       var c = JSON.parse(JSON.stringify(q));
       if (C.pyArt(q) === 'code') {
@@ -766,12 +844,15 @@
       return [q.py.start, q.py.dateien, q.py.tests, q.py.muster, q.py.fix].concat((q.py.mutanten || []).map(function (m) { return m.dateien; })).join('\n');
     }).join('\n');
     var PAK = window.SMU_PYRUN.PAKETE;
-    var pyHtml = questions.some(function (q) { return q.type === 'python'; }) ? '<script>' + editorJs() + '</' + 'script>\n' + window.SMU_PYRUN.TEILE.filter(function (t) {
+    var mitPy = questions.some(function (q) { return q.type === 'python'; }), mitMc = questions.some(function (q) { return q.type === 'megacard'; });
+    /* MegaCard: Editor, megasim-web (Compiler und Simulator, rund 1 MB) und die Karte nur, wenn eine Aufgabe sie braucht */
+    var mcHtml = mitMc ? ['smu-megasim', 'smu-megacard'].map(function (id) { return '<script>' + document.getElementById(id).textContent + '</' + 'script>'; }).join('\n') + '\n' : '';
+    var pyHtml = (mitPy || mitMc ? '<script>' + editorJs() + '</' + 'script>\n' : '') + mcHtml + (!mitPy ? '' : window.SMU_PYRUN.TEILE.filter(function (t) {
       if (PAK[t]) return PAK[t].test(pyCode) || (t === 'numpy' && PAK.pillow.test(pyCode));   // zeige() und Pillow-Bilder brauchen numpy
       return mitVorschlag || (t !== 'jedi' && t !== 'parso');
     }).map(function (t) {
       return '<script type="text/plain" id="smu-py-' + t + '">' + document.getElementById('smu-py-' + t).textContent + '</' + 'script>';
-    }).join('\n') : '';
+    }).join('\n'));
     /* Ein einziger Durchlauf: Eingesetzter Text wird nicht noch einmal nach Platzhaltern durchsucht */
     var fill = { TITLE: esc(meta.title), META: jsonMeta, DATA: C.seal({ questions: fuerSchueler, secret: secret }, id, code), DOCS: docsHtml, PY: pyHtml };
     html = html.replace(/@@SMU_(TITLE|META|DATA|DOCS|PY)@@/g, function (m, k) { return fill[k]; });
@@ -1067,6 +1148,12 @@
       (e.mutanten.length ? ', ' + e.mutanten.filter(Boolean).length + ' von ' + e.mutanten.length + ' Mutanten entlarvt' : '') +
       (e.rot && e.gruen && offen.length ? ' (übersieht: ' + offen.join('; ') + ')' : '') + '.';
   }
+  function mcText(f) {
+    var e = f.mc;
+    if (!e.uebersetzt) return 'Lässt sich nicht übersetzen: ' + String(e.fehler).split('\n')[0];
+    var falsch = e.punkteListe.filter(function (p) { return !p.gleich; }).map(function (p) { return p.name + (p.abweichung && p.abweichung < 8192 ? ' (' + p.abweichung + ' Pixel anders' + (p.leds === false ? ', LEDs anders' : '') + ')' : p.leds === false ? ' (LEDs anders)' : ''); });
+    return (e.absturz ? 'Stürzt ab: ' + e.absturz + ' ' : '') + e.gleich + ' von ' + e.anzahl + ' Prüfpunkten stimmen' + (falsch.length ? '. Anders: ' + falsch.join('; ') : '') + '.';
+  }
   function fragenTabelle(r) {
     return h('table', { class: 'einzel' }, [
       h('thead', {}, [h('tr', {}, ['', 'Frage', 'Antwort', 'Punkte'].map(function (t) { return h('th', { text: t }); }))]),
@@ -1074,7 +1161,8 @@
         return h('tr', { 'data-status': f.status }, [
           h('td', { class: 'marke ' + f.status, text: (i + 1) + ' ' + MARKE[f.status] }),
           h('td', { class: 'umbruch', text: f.prompt }),
-          h('td', { class: 'umbruch' }, [h(f.type === 'python' ? 'pre' : 'div', { class: f.type === 'python' ? 'py-code' : '', text: f.given || 'keine Antwort' }),
+          h('td', { class: 'umbruch' }, [h(f.type === 'python' || f.type === 'megacard' ? 'pre' : 'div', { class: f.type === 'python' || f.type === 'megacard' ? 'py-code' : '', text: f.given || 'keine Antwort' }),
+            f.mc ? h('div', { class: 'py-urteil', text: mcText(f) }) : null,
             f.py ? h('div', { class: 'py-urteil', text: pyText(f, r) }) : null,
             f.py && f.py.art === 'code' && f.py.ausgabe ? h('details', { class: 'py-details' }, [h('summary', { text: 'Ausgabe der Tests' }), h('pre', { class: 'py-aus', text: f.py.ausgabe })]) : null,
             f.status !== 'full' && f.solution ? h('div', { class: 'loesung', text: 'Richtig: ' + f.solution }) : null,
@@ -1135,6 +1223,8 @@
   pInput.addEventListener('change', function () {
     if (!K || !pInput.files.length) return;
     readAll(pInput.files).then(function (neu) {
+      /* MegaCard-Aufgaben gleich nachrechnen: megasim-web läuft synchron */
+      neu.forEach(function (r) { C.megacardNachtragen(r, K, window.MEGASIM); });
       rows = rows.concat(neu); renderCheck();
       /* Python-Aufgaben nacheinander ausführen, die Liste füllt sich dabei */
       neu.reduce(function (kette, r, i) {

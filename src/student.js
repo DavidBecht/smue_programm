@@ -383,7 +383,7 @@
     showCheck(q); refreshChecks();
   }
   function checkRow(q, n) {
-    if ((!M.checks && !M.reveal) || q.type === 'python') return []; /* Python-Aufgaben prüft der eigene Ausführen-Knopf */
+    if ((!M.checks && !M.reveal) || q.type === 'python' || q.type === 'megacard') return []; /* Python-Aufgaben prüft der eigene Ausführen-Knopf */
     return [h('div', { class: 'pruefzeile' }, [
       M.checks ? h('button', { class: 'btn klein', type: 'button', id: 'pruef-' + q.id, title: M.checks.mode === 'frage' ? 'Prüft deine Antwort. Diese Prüfungen gelten nur für diese Frage.' : 'Prüft deine Antwort. Alle Fragen teilen sich diese Prüfungen.', onclick: function () { runCheck(q, n); } }) : null,
       M.checks ? h('span', { class: 'pruef-ergebnis', id: 'pruef-msg-' + q.id, role: 'status' }) : null,
@@ -594,10 +594,111 @@
     return [frageEl(q, 'py-text'), wurzel];
   }
 
+  /* ---------- MegaCard-Aufgabe (C): main.c im Editor, die MEGACARD zum Ausprobieren, Prüfpunkte vergleichen ----------
+     Übersetzt und ausgeführt wird mit megasim-web (window.MEGASIM) im Browser, ohne Netz. */
+  function mcSchritte(q) {
+    return C.mcAblauf(q.mc.ablauf).schritte.map(function (s) {
+      var zeit = C.fmt(s.zeit) + ' s: ';
+      return zeit + (s.pruefen ? 'Prüfpunkt „' + s.pruefen + '“' : s.poti !== undefined ? 'Poti auf ' + s.poti : 'S' + s.taste + (s.gedrueckt ? ' drücken' : ' loslassen'));
+    });
+  }
+  function mcZelle(q, n) {
+    var a = S.answers[q.id], MS = window.MEGASIM, vorgabe = C.mcDateien(q.mc.dateien), namen = Object.keys(vorgabe), hilfe = q.mc.vervoll !== false;
+    var flaeche = h('div', { class: 'ide-flaeche test', id: 'a-' + q.id }), lesen = h('div', { class: 'ide-flaeche quelle', hidden: true }), offen = {};
+    var editor = window.SMU_EDITOR.erstellen(flaeche, {
+      sprache: 'c', text: typeof a === 'string' ? a : String(q.mc.start || ''), label: 'Dein Code (main.c) zu Frage ' + n,
+      aendern: function (t) { setAnswer(q, t); },
+      vorschlag: hilfe ? function (c, z, s) { return MS.vorschlag(c, z, s, vorgabe); } : null,
+      signatur: hilfe ? function (c, z, s) { return MS.signatur(c, z, s, vorgabe); } : null
+    });
+    var tabs = namen.length ? h('div', { class: 'ide-leiste', role: 'tablist' }, ['main.c'].concat(namen).map(function (name) {
+      return h('button', { type: 'button', class: 'ide-tab', role: 'tab', title: name, 'aria-selected': name === 'main.c' ? 'true' : 'false',
+        text: name.split('/').pop() + (name === 'main.c' ? ' ✎' : ' 🔒'), onclick: function () { zeigen(name); } });
+    })) : null;
+    function zeigen(name) {
+      flaeche.hidden = name !== 'main.c'; lesen.hidden = name === 'main.c';
+      if (name !== 'main.c' && !offen[name]) {
+        var box = h('div', { class: 'ide-datei', 'data-datei': name }); lesen.append(box);
+        offen[name] = window.SMU_EDITOR.erstellen(box, { sprache: 'c', text: vorgabe[name], nurLesen: true, label: name + ', nur lesen' });
+      }
+      Array.prototype.forEach.call(lesen.children, function (el) { el.hidden = el.getAttribute('data-datei') !== name; });
+      Array.prototype.forEach.call(tabs.children, function (b) { b.setAttribute('aria-selected', b.title === name ? 'true' : 'false'); });
+    }
+    var karte = window.SMU_MEGACARD.karte();
+    var meldung = h('pre', { class: 'py-aus mc-meldung', id: 'mc-meldung-' + q.id, text: MS.jspi ? 'Noch nicht gestartet.' : 'Ausprobieren geht nur in Chrome oder Edge (ab Version 137). Prüfpunkte vergleichen geht überall.' });
+    var ergebnis = h('div', { class: 'mc-ergebnis', id: 'mc-ergebnis-' + q.id, 'aria-live': 'polite' });
+    function uebersetzen() {
+      var u = MS.uebersetzen(C.mcProjekt(q, editor.text()));
+      editor.fehler(u.ok ? [] : u.meldungen.filter(function (m) { return m.datei === 'main.c'; }));
+      if (!u.ok) {
+        meldung.className = 'py-aus mc-meldung fehler'; meldung.textContent = 'Fehler beim Übersetzen:\n' + u.fehler;
+        var m = u.meldungen.filter(function (x) { return x.datei === 'main.c'; })[0];
+        if (m) { if (tabs) zeigen('main.c'); editor.gehe(m.zeile); }
+      }
+      return u;
+    }
+    var start = h('button', { class: 'btn klein voll', type: 'button', id: 'mc-start-' + q.id, text: '▶ Übersetzen und starten', disabled: !MS.jspi, onclick: function () {
+      karte.stopp(); stopp.disabled = true;
+      var u = uebersetzen();
+      logE('check', 'MegaCard-Programm ' + (u.ok ? 'gestartet' : 'mit Fehlern übersetzt'), qnr(start));
+      if (!u.ok) return;
+      meldung.className = 'py-aus mc-meldung'; meldung.textContent = 'Läuft. Taster 1–4 oder Pfeile, R für Reset, Poti mit Mausrad (zuerst auf die Karte klicken).';
+      stopp.disabled = false; beobachten(karte.starten(u.wasm)); karte.el.focus();
+    } });
+    function beobachten(fertig) {
+      if (fertig) fertig.then(function (e) {
+        if (e.gestoppt || !e) return;
+        stopp.disabled = true;
+        meldung.className = 'py-aus mc-meldung' + (e.fehler ? ' fehler' : ''); meldung.textContent = e.fehler || 'Das Programm ist beendet: main hat zurückgegeben.';
+      });
+    }
+    karte.onreset = beobachten;
+    var stopp = h('button', { class: 'btn klein', type: 'button', id: 'mc-stopp-' + q.id, text: '■ Stopp', disabled: true, onclick: function () { karte.stopp(); stopp.disabled = true; meldung.textContent = 'Gestoppt.'; } });
+    var pruefen = h('button', { class: 'btn klein', type: 'button', id: 'mc-pruefen-' + q.id, text: '✓ Prüfpunkte vergleichen', onclick: function () {
+      var u = uebersetzen();
+      if (!u.ok) { ergebnis.textContent = ''; return; }
+      var x = C.mcPruefen(q, editor.text(), MS), max = C.maxPoints(q);
+      if (!karte.laeuft()) { meldung.className = 'py-aus mc-meldung' + (x.absturz ? ' fehler' : ''); meldung.textContent = x.absturz || 'Übersetzt. Die Prüfpunkte laufen ohne Fenster in virtueller Zeit.'; }
+      ergebnis.textContent = '';
+      ergebnis.append(h('p', { class: 'pruef-ergebnis ' + (x.gleich === x.anzahl ? 'full' : x.gleich ? 'partial' : 'wrong'), role: 'status',
+        text: (q.mc.punkteZeigen !== false ? C.fmt(x.punkte) + ' von ' + C.fmt(max) + ' Punkten · ' : '') + x.gleich + ' von ' + x.anzahl + ' Prüfpunkten stimmen.' }));
+      x.punkteListe.forEach(function (p, i) {
+        var s = q.mc.soll[i], ist = p.ist ? C.mcBytes(p.ist) : null;
+        ergebnis.append(h('figure', { class: 'mc-punkt ' + (p.gleich ? 'full' : 'wrong') }, [
+          h('figcaption', { text: (p.gleich ? '✓ ' : '✗ ') + p.name + ' (' + C.fmt(s.zeit) + ' s)' + (p.gleich ? '' : p.abweichung && p.abweichung < 8192 ? ': ' + p.abweichung + ' Pixel anders' : '') + (p.leds === false ? ', LEDs anders' : '') }),
+          h('div', { class: 'mc-paar' }, [
+            q.mc.zeigen !== false ? h('div', {}, [h('span', { class: 'k', text: 'Soll' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]) : null,
+            h('div', {}, [h('span', { class: 'k', text: 'Dein Programm' }), window.SMU_MEGACARD.bild(ist, 1)])])]));
+      });
+      logE('check', 'MegaCard-Prüfpunkte verglichen: ' + x.gleich + ' von ' + x.anzahl + ' stimmen' + (q.mc.punkteZeigen !== false ? ', ' + C.fmt(x.punkte) + ' von ' + C.fmt(max) + ' Punkten.' : '.'), qnr(pruefen));
+    } });
+    var soll = q.mc.zeigen !== false ? h('details', { class: 'mc-soll' }, [h('summary', { text: 'So soll es aussehen (' + q.mc.soll.length + ' Prüfpunkte)' }),
+      h('p', { class: 'hinweis', text: 'Ablauf: ' + mcSchritte(q).join(' · ') + '. Die Zeit ist virtuell: _delay_ms zählt genau, jeder Schleifendurchlauf 1 µs.' }),
+      h('div', { class: 'mc-paar' }, q.mc.soll.map(function (s) { return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s)' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]); }))]) : null;
+    var wurzel = h('div', { class: 'ide mc' }, [tabs,
+      h('div', { class: 'mc-koerper' }, [h('div', { class: 'ide-flaechen' }, [lesen, flaeche]),
+        h('div', { class: 'mc-rechts' }, [karte.el, h('div', { class: 'pruefzeile' }, [start, stopp, pruefen]), meldung])]),
+      ergebnis]);
+    return [frageEl(q, 'py-text'), soll, wurzel];
+  }
+  /* MegaCard-Aufgaben bei der Abgabe bewerten: synchron, megasim-web braucht keine Wartezeit */
+  function mcAuswerten() {
+    if (!window.MEGASIM) return;
+    var neu = false;
+    Q.forEach(function (q) {
+      if (q.type !== 'megacard' || (S.pyPunkte && typeof S.pyPunkte[q.id] === 'number')) return;
+      S.pyPunkte = S.pyPunkte || {}; neu = true;
+      var a = S.answers[q.id];
+      try { S.pyPunkte[q.id] = C.isAnswered(q, a) ? C.mcPruefen(q, String(a), window.MEGASIM).punkte : 0; } catch (e) { delete S.pyPunkte[q.id]; }
+    });
+    if (neu) save();
+  }
+
   function questionBody(q, n) {
     var a = S.answers[q.id], label = 'Antwort zu Frage ' + n;
     switch (q.type) {
       case 'python': return pyZelle(q, n);
+      case 'megacard': return mcZelle(q, n);
       case 'text':
         var list = (q.distractors || []).length ? C.choiceList(q.accepted, q.distractors) : null;
         return [frageEl(q),
@@ -663,7 +764,7 @@
     var bar = h('div', { class: 'zeitbalken' }, [balken]);
     var live = h('div', { 'aria-live': 'assertive', style: 'position:absolute;left:-9999px' });
     countEl = h('span', {});
-    document.body.classList.toggle('mit-python', Q.some(function (q) { return q.type === 'python'; })); /* die IDE braucht Breite */
+    document.body.classList.toggle('mit-python', Q.some(function (q) { return q.type === 'python' || q.type === 'megacard'; })); /* die IDE braucht Breite */
     if (hasDocs() && !U) U = unterlagen();
     var uKnopf = U ? h('button', { class: 'btn klein', type: 'button', id: 'knopf-unterlagen', text: 'Unterlagen', 'aria-expanded': 'false', 'aria-controls': 'unterlagen',
       title: 'Zeigt die erlaubten Unterlagen (z. B. Datenblatt, Schaltplan) neben dem Test.', onclick: function () {
@@ -858,6 +959,7 @@
       /* Das PDF wird sofort angeboten; der Knopf bleibt für den Fall, dass der Browser es blockiert. */
       if (pdf) setTimeout(function () { pdfNow(); }, 300);
     };
+    mcAuswerten();
     var fehlt = pyFehlt();
     if (!fehlt.length) return weiter();
     clear();
@@ -927,9 +1029,9 @@
             mit ? h('span', { class: 'mark ' + x.status, 'aria-label': MARK_LABEL[x.status], text: MARK[x.status] }) : null,
             frageEl(q, '', 'min-width:0')]),
           mit && x.status === 'revealed' ? h('p', { class: 'hinweis', text: 'Aufgelöst, daher 0 Punkte.' }) : null,
-          q.type === 'table' ? resultTable(q, S.answers[q.id], x.status === 'revealed', !mit) : q.type === 'python' ? h('pre', { class: 'py-code', text: x.given || 'keine Antwort' })
+          q.type === 'table' ? resultTable(q, S.answers[q.id], x.status === 'revealed', !mit) : q.type === 'python' || q.type === 'megacard' ? h('pre', { class: 'py-code', text: x.given || 'keine Antwort' })
             : h('div', { class: 'antwort' }, [h('span', { class: 'k', text: 'Deine Antwort' }), h('span', { text: x.given || 'keine Antwort' })]),
-          mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && q.type !== 'table' && q.type !== 'python' ? h('div', { class: 'antwort richtig' }, [h('span', { class: 'k', text: 'Richtig wäre' }), h('span', { text: x.solution })]) : null
+          mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && q.type !== 'table' && q.type !== 'python' && q.type !== 'megacard' ? h('div', { class: 'antwort richtig' }, [h('span', { class: 'k', text: 'Richtig wäre' }), h('span', { text: x.solution })]) : null
         ])]);
     });
     msg.id = 'pdf-meldung';
@@ -1319,7 +1421,7 @@
       if (mit && x.status === 'revealed') { font('bold', 9, GREY); doc.text('Aufgelöst, daher 0 Punkte', L + 14, y); y += 5; }
       font('bold', 9, GREY); doc.text('Deine Antwort', L + 14, y); y += 4;
       font('normal', 10); lines(x.given || 'keine Antwort', W - 14, L + 14, 10);
-      if (mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && x.q.type !== 'python') {
+      if (mit && (M.showSolutions || x.status === 'revealed') && x.status !== 'full' && x.q.type !== 'python' && x.q.type !== 'megacard') {
         y += 0.5;
         font('bold', 9, GREEN); doc.text('Richtig wäre', L + 14, y); y += 4;
         font('normal', 10, GREEN); lines(x.solution, W - 14, L + 14, 10);
