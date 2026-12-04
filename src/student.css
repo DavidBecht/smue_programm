@@ -7,6 +7,7 @@
 .formular { padding: 24px; display: grid; gap: 16px; }
 .paar { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .regeln { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 16px; color: var(--leise); }
+.regeln .pruefhinweis { color: var(--text); font-weight: 600; }
 
 /* Leiste mit Timer */
 /* Wischen mit zwei Fingern am Touchpad blättert sonst im Verlauf zurück und verlässt den Test */
@@ -17,6 +18,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .wer { min-width: 0; flex: 1; font-size: 15px; line-height: 1.3; }
 .wer b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wer span { color: var(--leise); }
+.wer .sicherung { display: block; font-size: 13px; }
+.wer .sicherung.fehler { color: var(--rot, #b3261e); font-weight: 600; }
+.wer .sicherung .btn { margin-left: 6px; }
 .uhr { font-family: var(--ziffer); font-weight: 700; font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--tinte); }
 .uhr.bald { color: var(--gelb); }
 .uhr.knapp { color: var(--rot); }
@@ -197,3 +201,8 @@ body.u-zieht, body.u-zieht * { cursor: col-resize !important; user-select: none;
 }
 .ide-anhang { padding: 10px; overflow: auto; height: 100%; box-sizing: border-box; }
 .ide-anhang img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; border: 1px solid var(--linie); }
+
+/* Lehrer-Code nach der Abgabe */
+.hinweis-stark { font-weight: 600; }
+.pin.lehrer-code { margin-top: 12px; }
+.pin.lehrer-code input { width: 200px; font-size: 18px; letter-spacing: 2px; }

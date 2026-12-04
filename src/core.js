@@ -612,6 +612,33 @@
   function b64Text(s) { return b64FromBytes(utf8(s)); }
   function textB64(b) { return new TextDecoder().decode(bytesFromB64(b)); }
 
+  /* ---------- Lehrer-Code: Die Lehrkraft bestätigt jede Abgabe am Schüler-Gerät ----------
+     Der Code steht nur in der Kontrolldatei. Die Schüler-Datei kennt nur einen Prüfwert, aus dem sich der Code nicht
+     zurückrechnen lässt. Aus dem Code wird langsam (PBKDF2) ein Schlüssel abgeleitet, mit dem die Abgabe signiert wird.
+     8 Zeichen aus 31 und 600 000 Runden: Durchprobieren dauert auch mit Grafikkarte Monate. */
+  var LC_ZEICHEN = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LC_RUNDEN = 600000;
+  function lcNeu() {
+    var z = new Uint8Array(8), s = '';
+    for (var i = 0; i < 8; i++) {
+      do { crypto.getRandomValues(z.subarray(i, i + 1)); } while (z[i] >= 248); /* 248 = 8 · 31: gleich verteilt */
+      s += LC_ZEICHEN[z[i] % 31] + (i === 3 ? '-' : '');
+    }
+    return s;
+  }
+  function lcNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function lcSchluessel(code, salz, runden) {
+    var sub = typeof crypto !== 'undefined' && crypto.subtle;
+    if (!sub) return Promise.reject(new Error('Dieser Browser kann den Lehrer-Code nicht prüfen.'));
+    return sub.importKey('raw', utf8(lcNorm(code)), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+      return sub.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: utf8('smue-lehrercode:' + salz), iterations: runden || LC_RUNDEN }, k, 256);
+    }).then(function (b) { return hex(new Uint8Array(b)); });
+  }
+  function lcPruefwert(schluessel) { return hex(sha256('smue-pruefwert:' + schluessel)); }
+  /* Was die Bestätigung festhält: wer, wann, welche Antworten. Gleich gebaut aus dem Schüler-Stand und aus den Prüfdaten. */
+  function lcNachricht(P) {
+    return JSON.stringify([P.test, P.first, P.last, P.cls || '', P.startedAt, P.submittedAt, !!P.auto, P.answers || {}, P.revealed || {}, P.lc ? P.lc.at : 0]);
+  }
+
   /* Fingerabdruck einer Schüler-Datei: Einstellungen, Fragen und Programmcode */
   function fingerprint(parts) { return hex(sha256(parts.join('\n--\n'))); }
 
@@ -682,6 +709,13 @@
     if (!okPayload) { r.status = 'veraendert'; r.hinweise.push('Die Prüfdaten wurden verändert.'); }
     if (!okDatei) { r.status = 'veraendert'; r.hinweise.push('Das PDF wurde nach der Abgabe verändert.'); }
     if (P.fp !== K.fp) { r.status = 'veraendert'; r.hinweise.push('Die Schüler-Datei wurde vor oder während des Tests verändert.'); }
+    if (K.abgabecode) {
+      if (!P.lc || !P.lc.mac) { r.status = 'veraendert'; r.hinweise.push('Die Abgabe wurde nicht mit dem Lehrer-Code bestätigt.'); }
+      else if (!K.lcSchluessel) r.hinweise.push('Die Bestätigung mit dem Lehrer-Code konnte nicht geprüft werden.');
+      else if (hmac(K.lcSchluessel, lcNachricht(P)) !== P.lc.mac) { r.status = 'veraendert'; r.hinweise.push('Die Bestätigung mit dem Lehrer-Code passt nicht zu dieser Abgabe.'); }
+      else if (!(P.lc.at >= P.submittedAt)) { r.status = 'veraendert'; r.hinweise.push('Die Bestätigung liegt vor der Abgabe.'); }
+      else r.bestaetigt = P.lc.at;
+    }
     r.grading = K.grading;
     var e = bewerte(r, K, P), m = r.max;
     /* Python-Punkte, die die Schüler-Datei bei der Abgabe selbst gerechnet hat, stecken in den angezeigten Punkten.
@@ -733,7 +767,8 @@
     roundHalf: roundHalf, partialPoints: partialPoints, numReadings: numReadings, fmt: fmt, norm: norm, textMatches: textMatches, showSolution: showSolution, typed: typed, loesungInfo: loesungInfo, parseNum: parseNum,
     parseCloze: parseCloze, gapsOf: gapsOf, tableGaps: tableGaps, tableChoices: tableChoices, choiceList: choiceList, maxPoints: maxPoints, isAnswered: isAnswered,
     grade: grade, gradeRevealed: gradeRevealed, gradeLabel: gradeLabel, hash: hash, seal: seal, unseal: unseal,
-    sha256: sha256, hex: hex, hmac: hmac, b64Text: b64Text, textB64: textB64, fingerprint: fingerprint, pruefBlock: pruefBlock, pruefStelle: pruefStelle, siegeln: siegeln, pruefen: pruefen, utf8: utf8
+    sha256: sha256, hex: hex, hmac: hmac, b64Text: b64Text, textB64: textB64, fingerprint: fingerprint, pruefBlock: pruefBlock, pruefStelle: pruefStelle, siegeln: siegeln, pruefen: pruefen, utf8: utf8,
+    lcNeu: lcNeu, lcNorm: lcNorm, lcSchluessel: lcSchluessel, lcPruefwert: lcPruefwert, lcNachricht: lcNachricht, LC_RUNDEN: LC_RUNDEN
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SMU = api;

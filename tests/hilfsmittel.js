@@ -37,7 +37,7 @@ async function kontext() {
 }
 function basis(mehr) {
   return Object.assign({ sample: false, title: 'Grenztest', subject: 'Test', cls: '1A', teacher: '', minutes: 10, startCode: '', pin: '4711',
-    shuffleQ: false, shuffleO: false, showSolutions: true, logBlur: true, fullscreen: false, lock: false,
+    shuffleQ: false, shuffleO: false, showSolutions: true, logBlur: true, fullscreen: false, lock: false, zwischen: false,
     grading: { on: false, thresholds: [88, 75, 63, 50] },
     questions: [{ id: 'q1', type: 'text', prompt: 'Frage eins', points: 1, accepted: ['Antwort'], distractors: [], caseSensitive: false, typo: false }] }, mehr || {});
 }
@@ -61,9 +61,11 @@ async function akzeptiert(ctx, entwurf) {
   const m = await master(ctx, entwurf);
   try { await erzeugen(m); return 'angenommen'; } catch (e) { return e.abgelehnt ? 'abgelehnt' : 'Abbruch: ' + e.message.slice(0, 80); } finally { await m.close(); }
 }
-async function schueler(ctx, f, vor = 'Lena', nach = 'Huber', code) {
+// frisch: wie ein neues privates Fenster, ohne Spur früherer Starts (sonst steht „früherer Start“ im Protokoll)
+async function schueler(ctx, f, vor = 'Lena', nach = 'Huber', code, frisch = true) {
   const s = await ctx.newPage(); s.fehler = []; s.on('pageerror', e => s.fehler.push(e.message));
   await s.goto('file://' + f);
+  if (frisch) await s.evaluate(() => localStorage.removeItem('smue-profil'));
   await s.fill('#vorname', vor); await s.fill('#nachname', nach);
   if (code !== undefined) await s.fill('#startcode', code);
   await s.click('button[type=submit]');

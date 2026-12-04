@@ -224,6 +224,27 @@
     <h3>Speicherordner für das PDF</h3>
     <p>In Chrome und Edge können Schüler auf der Start- und der Ergebnisseite mit „Ordner wählen“ festlegen, wohin das PDF gespeichert wird, zum Beispiel in den Ordner mit der Testdatei. Der Browser merkt sich die Wahl und fragt eventuell einmal nach der Erlaubnis. Ohne Wahl oder in anderen Browsern landet das PDF wie bisher im Download-Ordner. Den Ordner der Testdatei kann ein Browser nicht selbst erkennen.</p>
 
+    <h3>Sicherungsdatei gegen Abstürze</h3>
+    <p>Ist „Sicherungsdatei verlangen“ an (Standard bei neuen Tests), legen Schüler vor dem Start mit „Sicherungsdatei anlegen“ eine Datei an. Der Speichern-Dialog schlägt den Download-Ordner und einen Namen wie <code>Sicherung_Test_Huber_Lena.json</code> vor, ein Klick auf „Speichern“ genügt. Ohne Sicherungsdatei startet der Test nicht.</p>
+    <ul>
+      <li>Nach jeder Änderung schreibt der Test den Stand in diese Datei, spätestens nach 4 Sekunden. Oben im Test steht „Gesichert 10:42:15“. Klappt das Schreiben nicht, steht dort rot „Sicherung unterbrochen“ mit dem Knopf „Wieder verbinden“, und das Protokoll vermerkt es.</li>
+      <li>Die Datei übersteht, was den Browser-Speicher löscht: Gast- und Inkognito-Modus, gelöschte Browserdaten, einen Absturz. Antworten und Zeit stehen darin, der Startcode nicht. Sie ist signiert wie das PDF, eine veränderte Datei (etwa mit mehr Zeit) wird abgelehnt.</li>
+      <li><b>Nach einem Absturz:</b> Testdatei wieder öffnen, bei einem Startcode diesen eintragen, „Nach einem Absturz: Sicherung öffnen“ klicken und die Datei wählen. Der Browser fragt dann einmal „Änderungen speichern?“, das bestätigen, sonst wird nicht weiter gesichert. Der Test geht dort weiter, wo die Sicherung war. Die Zeit ist inzwischen weitergelaufen, ist sie abgelaufen, wird sofort abgegeben. Im Protokoll steht „Aus der Sicherungsdatei wiederhergestellt“ mit dem Stand.</li>
+      <li>Nach dem Neuladen im normalen Fenster geht der Test aus dem Browser-Speicher weiter. Die Sicherung braucht dann einen Klick auf „Wieder verbinden“, weil der Browser die Schreiberlaubnis nach einem Neustart neu erfragt.</li>
+      <li>Getestet in Chrome und Edge, jeweils normal, im privaten Fenster und als Gast. Andere Browser können keine Sicherungsdatei schreiben, dort startet der Test ohne sie, das Protokoll vermerkt es.</li>
+      <li>Ob ein Fenster privat ist, verraten Chrome und Edge der Seite nicht. Liegen aber Daten eines früheren Starts im Browser, steht im Protokoll „Browser mit Daten eines früheren Starts“: Dann war es sicher kein frisches privates Fenster. Fehlt der Eintrag, ist das kein Beweis für ein privates Fenster. Auf einem Gerät, an dem nacheinander mehrere Schüler arbeiten, steht der Eintrag ab dem zweiten.</li>
+    </ul>
+
+    <h3>Abgabe mit Lehrer-Code bestätigen</h3>
+    <p>Ist „Abgabe mit Lehrer-Code bestätigen“ an, zeigt das Programm nach dem Erzeugen einen Code wie <code>K7M2-X9PQ</code>. Er steht auch in der Kontrolldatei, nicht aber in der Schüler-Datei. Jede erzeugte Schüler-Datei bekommt einen neuen Code.</p>
+    <ul>
+      <li>Nach dem Abgeben, auch wenn die Zeit abgelaufen ist, sehen Schüler nur „Abgegeben“ und ein Feld für den Lehrer-Code. Du gehst hin und tippst ihn ein, Groß- und Kleinschreibung und der Bindestrich sind egal. Erst dann erscheinen Ergebnis und PDF.</li>
+      <li>Damit ist jede Abgabe mit deinem Code signiert. Wer später zu Hause Antworten im PDF ändert und neu signiert, hat den Code nicht. „Abgaben prüfen“ zeigt dann „verändert“. Bei einer echten Abgabe steht „Mit Lehrer-Code bestätigt um …“ beim Status.</li>
+      <li>Sag den Code nicht laut an und lass niemanden zusehen. Ein falscher Code steht im Protokoll.</li>
+      <li>Grenzen: Der Code wird auf dem Schüler-Gerät eingetippt. Eine präparierte Testdatei oder eine Browser-Erweiterung könnte ihn mitlesen. Dann kann dieser Schüler für diesen einen Test neu signieren, deshalb gilt der Code nur für diese Schüler-Datei. Erraten lässt er sich praktisch nicht: Er hat 8 Zeichen und wird absichtlich langsam geprüft.</li>
+      <li>Wird das Fenster neu geladen, kommt wieder die Bestätigungsseite. Mit Sicherungsdatei übersteht sie auch einen Absturz.</li>
+    </ul>
+
     <h3>Schüler-Datei verteilen</h3>
     <p>Schüler bekommen <b>nur die HTML-Datei</b>. Die <code>_Kontrolle.json</code> bleibt bei dir und wird nie verteilt: Sie enthält die Lösungen. Die HTML-Datei enthält alles, was der Test braucht: Fragen, Bilder, Unterlagen, Timer und PDF-Funktion. Sie läuft ohne Internet.</p>
     <ul>
@@ -240,6 +261,7 @@
       <li>Lass alle die Datei in Chrome oder Edge öffnen. Mit „Nur Chrome oder Edge“ (Standard) startet der Test in anderen Browsern nicht, Schüler sehen dann eine Anleitung. Der Safe Exam Browser ist erlaubt.</li>
       <li>Sag den Startcode an, falls du einen vergeben hast.</li>
       <li>Schüler tragen ihren Namen ein und klicken auf „Test starten“. Ab dann läuft die Zeit.</li>
+      <li>Mit Lehrer-Code: Nach der Abgabe tippst du deinen Code am Gerät ein.</li>
       <li>Nach der Abgabe erscheinen die Punkte. Das PDF wird automatisch gespeichert, sonst über den Knopf.</li>
       <li>Sammle die PDFs im Original ein, zum Beispiel über Moodle oder per E-Mail. Ausdrucke und „Als PDF drucken“ sind nicht prüfbar. Wirf gleich einen Blick auf die Ergebnisseite, dort siehst du auch die Zahl der Protokolleinträge.</li>
       <li>Soll eine weitere Person am selben Computer arbeiten, klicke auf „Für die nächste Person freigeben“ und gib die Lehrer-PIN ein. Im selben Browser läuft immer nur ein Durchgang gleichzeitig. Sonst sieht die nächste Person das Ergebnis der vorherigen.</li>
@@ -274,6 +296,7 @@
         <tr><td>Schlüssel</td><td>Jedes Schüler-PDF wird bei der Abgabe damit signiert. So fällt auf, wenn ein PDF nachträglich verändert wurde.</td></tr>
         <tr><td>Fingerabdruck der Schüler-Datei</td><td>Zeigt, ob jemand an der HTML-Datei etwas verändert hat.</td></tr>
         <tr><td>Fragen mit Lösungen</td><td>Damit rechnet das Programm die Punkte aus den Antworten im PDF selbst nach und zeigt die Einzelauswertung.</td></tr>
+        <tr><td>Lehrer-Code (wenn eingeschaltet)</td><td>Prüft, ob du die Abgabe am Gerät bestätigt hast.</td></tr>
         <tr><td>Erlaubte Zeit und Notenschlüssel</td><td>Für den Status „auffällig“ und die Note.</td></tr>
       </tbody>
     </table></div>
@@ -290,11 +313,12 @@
       <tbody>
         <tr><td>echt</td><td>Keine Veränderung gefunden, die Punkte stimmen.</td></tr>
         <tr><td>auffällig</td><td>Die Datei ist unverändert, aber die Bearbeitungszeit liegt über der erlaubten Zeit.</td></tr>
-        <tr><td>verändert</td><td>PDF, Prüfdaten, Punkte oder Schüler-Datei wurden verändert.</td></tr>
+        <tr><td>verändert</td><td>PDF, Prüfdaten, Punkte oder Schüler-Datei wurden verändert, oder die Bestätigung mit dem Lehrer-Code fehlt oder passt nicht.</td></tr>
         <tr><td>nicht prüfbar</td><td>Das PDF hat keine Prüfdaten, zum Beispiel weil es neu gespeichert oder ausgedruckt wurde. Lass es dir im Original geben.</td></tr>
         <tr><td>anderer Test</td><td>Das PDF gehört nicht zu dieser Kontrolldatei. Stammt es aus demselben Entwurf (Vorschau oder früher erzeugte Schüler-Datei), stehen Antworten und Punkte trotzdem unter „Antworten“, bewertet mit den Lösungen dieser Kontrolldatei. Das ist nur zur Ansicht: Echtheit ist nicht geprüft, eine Note gibt es nicht.</td></tr>
       </tbody>
     </table></div>
+    <p>Auf der Startseite und im Quelltext der Schüler-Datei steht ein Hinweis, dass es sich um eine Prüfung handelt und jede Veränderung der Testdatei, der Sicherungsdatei oder des PDFs als Täuschungsversuch gilt. Er schreckt ab und schafft Klarheit, falls es zu Konsequenzen kommt. Gegen jemanden, der den Schlüssel ausliest, schützt erst die sofortige Abgabe in einer Teams-Aufgabe mit Schlusszeit: Teams hält die Zeit fest, ein später gefälschtes PDF kommt zu spät.</p>
     <p>Wichtig: Veränderungen werden erkannt, aber nicht verhindert. Der Schlüssel muss auf dem Gerät der Schüler liegen, weil der Test ohne Internet läuft. Wer sehr gute Kenntnisse hat, könnte ihn auslesen. Lass die Schüler ihr PDF deshalb möglichst gleich nach der Abgabe hochladen.</p>
 
     <h3>Gut zu wissen</h3>
@@ -302,7 +326,7 @@
       <li>Der Entwurf wird automatisch in diesem Browser gespeichert. Sichere wichtige Tests zusätzlich mit „Entwurf speichern“.</li>
       <li>In Chrome und Edge merkt sich das Programm die geladene oder gespeicherte Entwurfsdatei. „Entwurf speichern“ überschreibt sie dann ohne Nachfrage. Gibt es noch keine Datei oder hast du den Titel geändert, öffnet sich der Speichern-Dialog im Ordner der bisherigen Datei. „Neu“ vergisst die Datei.</li>
       <li>Das Programm gibt es online und als Datei <code>Smue-Programm.html</code>. Die Datei läuft ohne Internet. Die Online-Version braucht eine Verbindung.</li>
-      <li>Neu laden schadet nicht: Antworten und Zeit bleiben erhalten.</li>
+      <li>Neu laden schadet nicht: Antworten und Zeit bleiben erhalten. Im Gast- oder Inkognito-Modus gilt das nur, solange das Fenster offen ist. Nach dem Schließen hilft nur die Sicherungsdatei.</li>
       <li>Die Zahl 1.234 zählt als 1234 und als 1,234. Eine Antwort ist richtig, wenn eine der beiden Lesarten passt.</li>
       <li>Ein Protokoll betrifft Schüler direkt. Sie werden vor dem Start informiert. Kläre den Einsatz trotzdem mit der Schulleitung und dem Datenschutz ab.</li>
       <li>Die Kontrolle läuft auf dem Gerät der Schüler. Wer sich sehr gut auskennt, kann Lösungen auslesen oder das PDF verändern. Für Prüfungen mit hohem Einsatz reicht das nicht.</li>

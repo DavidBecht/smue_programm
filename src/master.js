@@ -56,7 +56,7 @@
 
   function emptyDraft() {
     return { sample: false, title: '', subject: '', cls: '', teacher: '', minutes: 20, startCode: '', pin: pin(),
-      shuffleQ: false, shuffleO: true, showSolutions: true, logBlur: true, fullscreen: true, lock: true, pruefAn: false, pruefArt: 'gesamt', pruefZahl: 2, reveal: false, selfRestart: false, single: false, skipZahl: 2, scoreOnly: false, browserCheck: true, pdfMode: 'voll',
+      shuffleQ: false, shuffleO: true, showSolutions: true, logBlur: true, fullscreen: true, lock: true, pruefAn: false, pruefArt: 'gesamt', pruefZahl: 2, reveal: false, selfRestart: false, single: false, skipZahl: 2, scoreOnly: false, browserCheck: true, zwischen: true, lehrercode: false, pdfMode: 'voll',
       grading: { on: false, thresholds: [88, 75, 63, 50] }, questions: [] };
   }
   function sampleDraft() {
@@ -223,6 +223,8 @@
         bindCheck('fenster', D, 'logBlur', 'Auffälliges Verhalten mit Uhrzeit protokollieren'),
         bindCheck('vollbild', D, 'fullscreen', 'Test im Vollbild erzwingen'),
         bindCheck('nur-chrome', D, 'browserCheck', 'Nur in Chrome oder Edge starten'),
+        bindCheck('sicherung', D, 'zwischen', 'Sicherungsdatei verlangen: Antworten laufend auf der Festplatte speichern (übersteht Absturz und Inkognito-Modus)'),
+        bindCheck('lehrercode', D, 'lehrercode', 'Abgabe mit Lehrer-Code bestätigen: Nach dem Abgeben tippst du am Schüler-Gerät einen Code ein, erst dann gibt es Ergebnis und PDF'),
         bindCheck('sperre', D, 'lock', 'Kopieren, Einfügen und Rechtsklick sperren'),
         h('p', { class: 'hinweis', text: 'Protokolliert wird, was im Testfenster passiert. Welche Seiten oder Programme außerhalb offen sind, kann ein Browser nicht sehen.' }),
         field('startcode', 'Startcode (optional)', bindText('startcode', D, 'startCode', { autocomplete: 'off' }), 'Ohne diesen Code sehen Schüler die Fragen nicht. Du sagst ihn zu Beginn an.'),
@@ -717,7 +719,9 @@
   }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-  function buildStudent(preview) {
+  /* lc: { code, salz, runden, schluessel } für den Lehrer-Code, sonst null (Vorschau: immer ohne) */
+  function buildStudent(preview, lc) {
+    if (preview) lc = null;
     var id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     var code = preview ? '' : String(D.startCode || '').trim();
     var questions = D.questions.map(cleanQuestion);
@@ -728,7 +732,7 @@
       needCode: !!code, pinHash: C.hash(id + ':' + String(D.pin).trim()), preview: !!preview,
       shuffleQ: D.shuffleQ, shuffleO: D.shuffleO, showSolutions: D.showSolutions, logBlur: D.logBlur,
       fullscreen: !preview && !!D.fullscreen, lock: !!D.lock,
-      reveal: !!D.reveal, selfRestart: !!D.selfRestart, single: !!D.single, skips: D.single ? D.skipZahl : 0, scoreOnly: !!D.scoreOnly, browserCheck: !!D.browserCheck, pdfMode: D.pdfMode,
+      reveal: !!D.reveal, selfRestart: !!D.selfRestart, single: !!D.single, skips: D.single ? D.skipZahl : 0, scoreOnly: !!D.scoreOnly, browserCheck: !!D.browserCheck, zwischen: !!D.zwischen, lc: lc ? { salz: lc.salz, runden: lc.runden, pruef: C.lcPruefwert(lc.schluessel) } : null, pdfMode: D.pdfMode,
       checks: D.pruefAn ? { mode: D.pruefArt === 'frage' ? 'frage' : 'gesamt', n: D.pruefZahl } : null,
       grading: D.grading.on ? D.grading : null
     };
@@ -774,6 +778,7 @@
     var parsed = new DOMParser().parseFromString(html, 'text/html');
     var fp = C.fingerprint(['smu-meta', 'smu-data', 'smu-core', 'smu-code'].map(function (i) { return parsed.getElementById(i).textContent; }));
     return { html: html, kontrolle: { art: 'smue-kontrolle', v: 1, id: id, secret: secret, fp: fp, title: meta.title, cls: meta.cls, minutes: meta.minutes, grading: meta.grading,
+      abgabecode: lc ? lc.code : undefined, lcSalz: lc ? lc.salz : undefined, lcRunden: lc ? lc.runden : undefined,
       questions: questions.map(function (q) { var c = JSON.parse(JSON.stringify(q)); delete c.image; return c; }) } };
   }
 
@@ -842,10 +847,19 @@
   function inOrdner(dir, name, text) {
     return dir.getFileHandle(name, { create: true }).then(function (fh) { return writeHandle(fh, text); });
   }
+  /* Neuer Lehrer-Code samt abgeleitetem Schlüssel (dauert einen Moment) */
+  function neuerLehrercode() {
+    if (!D.lehrercode) return Promise.resolve(null);
+    var lc = { code: C.lcNeu(), salz: C.hex(crypto.getRandomValues(new Uint8Array(16))), runden: C.LC_RUNDEN };
+    return C.lcSchluessel(lc.code, lc.salz, lc.runden).then(function (k) { lc.schluessel = k; return lc; });
+  }
   function generate() {
     if (!check()) return;
+    neuerLehrercode().then(erzeugen, function (e) { toast(e && e.message || 'Der Lehrer-Code konnte nicht erzeugt werden.'); });
+  }
+  function erzeugen(lc) {
     var basis = 'Smue_' + slug(D.title) + (D.cls.trim() ? '_' + slug(D.cls) : '');
-    var built = buildStudent(false), name = basis + '.html', kname = basis + '_Kontrolle.json', ordner = '';
+    var built = buildStudent(false, lc), name = basis + '.html', kname = basis + '_Kontrolle.json', ordner = '';
     var kText = JSON.stringify(built.kontrolle, null, 2);
     var download = function () {
       return saveFile(name, built.html, 'text/html').then(function (ok) {
@@ -871,9 +885,11 @@
         h('p', { text: (ordner ? 'Ordner „' + ordner + '“: ' : 'Download-Ordner: ') + name }),
         h('div', { class: 'codes' }, [
           h('span', { text: 'Startcode' }), h('b', { text: code || 'keiner' }),
-          h('span', { text: 'Lehrer-PIN' }), h('b', { text: String(D.pin).trim() })]),
+          h('span', { text: 'Lehrer-PIN' }), h('b', { text: String(D.pin).trim() })].concat(lc ? [
+          h('span', { text: 'Lehrer-Code für die Abgabe' }), h('b', { id: 'abgabecode', text: lc.code })] : [])),
+        lc ? h('p', { class: 'hinweis', text: 'Den Lehrer-Code tippst du nach dem Abgeben an jedem Schüler-Gerät ein. Sag ihn nicht laut an und lass niemanden zusehen. Er steht auch in der Kontrolldatei und gilt nur für diese Schüler-Datei.' }) : null,
         h('p', { class: ok === 'ok' ? 'hinweis' : 'problem', text: ok === 'ok' ? 'Die Kontrolldatei ' + kname + ' ist ebenfalls gespeichert. Gib sie nie weiter: Sie enthält die Lösungen und den Schlüssel zum Prüfen der Abgaben.' : 'Die Kontrolldatei wurde nicht gespeichert. Ohne sie kannst du die Abgaben nicht prüfen. Erzeuge die Schüler-Datei noch einmal.' }),
-        h('p', { class: 'hinweis', text: 'Notiere dir Startcode und PIN. Schüler brauchen nur die Schüler-Datei und einen Browser, auch ohne Internet.' })
+        h('p', { class: 'hinweis', text: 'Notiere dir Startcode und PIN' + (lc ? ' und den Lehrer-Code' : '') + '. Schüler brauchen nur die Schüler-Datei und einen Browser, auch ohne Internet.' })
       ], [h('button', { class: 'btn voll', type: 'button', text: 'Fertig', onclick: closeDialog })]);
     });
   }
@@ -1035,7 +1051,7 @@
           h('td', { class: 'umbruch', text: r.datei }), h('td', { class: 'umbruch', text: r.name || '–' }),
           h('td', { text: r.earned === null ? '–' : C.fmt(r.earned) + ' von ' + C.fmt(r.max) }),
           h('td', { text: r.note ? String(r.note.nr) : '–' }),
-          h('td', {}, [h('b', { class: 'status ' + r.status, text: LABEL[r.status] })].concat(notes.map(function (t) { return h('div', { class: 'hinweis', text: t }); }))),
+          h('td', {}, [h('b', { class: 'status ' + r.status, text: LABEL[r.status] })].concat(r.bestaetigt ? [h('div', { class: 'hinweis bestaetigt', text: 'Mit Lehrer-Code bestätigt um ' + zeit(r.bestaetigt) })] : [], notes.map(function (t) { return h('div', { class: 'hinweis', text: t }); }))),
           h('td', {}, r.fragen ? [h('details', { class: 'antworten' }, [h('summary', { text: r.fragen.length + ' Fragen' }), fragenTabelle(r)])] : [h('span', { text: '–' })]),
           h('td', {}, r.log.length ? [h('details', { class: 'protokoll' }, [h('summary', { text: r.log.length + (r.log.length === 1 ? ' Eintrag' : ' Einträge') }),
             h('ul', {}, r.log.map(function (e) { return h('li', { text: logText(e) }); }))])] : [h('span', { text: 'keine' })])]);
@@ -1106,8 +1122,13 @@
       try {
         var k = JSON.parse(rd.result);
         if (k.art !== 'smue-kontrolle' || !Array.isArray(k.questions) || !k.secret) throw new Error('art');
-        K = k; rows = []; renderCheck();
-      } catch (e) { document.getElementById('pruef-kontrolle').textContent = 'Das ist keine Kontrolldatei. Sie endet auf _Kontrolle.json.'; }
+      } catch (e) { document.getElementById('pruef-kontrolle').textContent = 'Das ist keine Kontrolldatei. Sie endet auf _Kontrolle.json.'; return; }
+      K = null; rows = []; renderCheck();
+      /* Mit Lehrer-Code: Schlüssel einmal ableiten, bevor Abgaben geprüft werden */
+      var fertig = function () { K = k; renderCheck(); };
+      if (!k.abgabecode) return fertig();
+      document.getElementById('pruef-kontrolle').textContent = 'Kontrolldatei wird geladen …';
+      C.lcSchluessel(k.abgabecode, k.lcSalz, k.lcRunden).then(function (s) { k.lcSchluessel = s; fertig(); }, fertig);
     };
     rd.readAsText(f); kInput.value = '';
   });
