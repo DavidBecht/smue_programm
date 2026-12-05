@@ -144,9 +144,11 @@
       };
     });
   }
+  /* Unterlage: PDF (data = Base64, beginnt mit JVBER) oder eine HTML-Seite (art 'html', data = Base64 des Texts),
+     etwa die megalib-Doku als eine Datei. HTML läuft bei Schülern in einem abgeschotteten Rahmen. */
   function cleanDocs(a) {
-    return Array.isArray(a) ? a.filter(function (d) { return d && typeof d.name === 'string' && typeof d.data === 'string' && /^JVBER/.test(d.data); })
-      .map(function (d) { return { name: d.name.slice(0, 60), data: d.data }; }) : [];
+    return Array.isArray(a) ? a.filter(function (d) { return d && typeof d.name === 'string' && typeof d.data === 'string' && (d.art === 'html' ? /^[A-Za-z0-9+/=]+$/.test(d.data) : /^JVBER/.test(d.data)); })
+      .map(function (d) { var c = { name: d.name.slice(0, 60), data: d.data }; if (d.art === 'html') c.art = 'html'; return c; }) : [];
   }
   function saveDocs() { docsDb('readwrite', function (s) { s.put(DOCS, 'docs'); }).catch(function () { /* nur im Speicher */ }); }
   function docBytes(d) { return Math.floor(d.data.length * 3 / 4); }
@@ -242,16 +244,16 @@
         h('p', { class: 'hinweis', text: 'Protokolliert wird, was im Testfenster passiert. Welche Seiten oder Programme außerhalb offen sind, kann ein Browser nicht sehen.' }),
         field('startcode', 'Startcode (optional)', bindText('startcode', D, 'startCode', { autocomplete: 'off' }), 'Ohne diesen Code sehen Schüler die Fragen nicht. Du sagst ihn zu Beginn an.'),
         field('pin', 'Lehrer-PIN', bindText('pin', D, 'pin', { autocomplete: 'off' }), 'Gibt einen Computer für die nächste Person frei.')]),
-      h('section', { class: 'blatt tafel', id: 'unterlagen' }, [h('h2', { text: 'Unterlagen (PDF)' }),
-        h('p', { class: 'hinweis', text: 'Schüler können diese PDFs während des Tests neben den Fragen öffnen, mit Suche und Inhaltsverzeichnis.' }),
+      h('section', { class: 'blatt tafel', id: 'unterlagen' }, [h('h2', { text: 'Unterlagen (PDF oder HTML)' }),
+        h('p', { class: 'hinweis', text: 'Schüler können diese Unterlagen während des Tests neben den Fragen öffnen: PDFs mit Suche und Inhaltsverzeichnis, HTML-Seiten (z. B. die megalib-Doku als eine Datei) zum Herumklicken. Aus HTML-Seiten dürfen Schüler Text kopieren und in ihren Code einfügen.' }),
         DOCS.length ? h('ul', { class: 'unterlagen-liste' }, DOCS.map(function (d, i) {
           return h('li', { class: 'zeile' }, [
             h('input', { type: 'text', value: d.name, 'aria-label': 'Name der Unterlage', maxlength: 60, oninput: function (e) { d.name = e.target.value; saveDocs(); } }),
-            h('span', { class: 'hinweis', text: mb(docBytes(d)) }),
+            h('span', { class: 'hinweis', text: (d.art === 'html' ? 'HTML · ' : '') + mb(docBytes(d)) }),
             h('button', { class: 'btn klein still', type: 'button', text: 'Entfernen', onclick: function () { DOCS.splice(i, 1); saveDocs(); renderSettings(); } })]);
         })) : null,
-        h('button', { class: 'btn klein', type: 'button', id: 'knopf-pdf-dazu', text: 'PDF hinzufügen', onclick: function () { pdfInput.click(); } }),
-        DOCS.length ? h('p', { class: 'hinweis', text: 'Die Schüler-Datei wird dadurch etwa ' + mb(DOCS.reduce(function (s, d) { return s + d.data.length; }, 0) + 1450000) + ' größer.' }) : null]),
+        h('button', { class: 'btn klein', type: 'button', id: 'knopf-pdf-dazu', text: 'Unterlage hinzufügen', onclick: function () { pdfInput.click(); } }),
+        DOCS.length ? h('p', { class: 'hinweis', text: 'Die Schüler-Datei wird dadurch etwa ' + mb(DOCS.reduce(function (s, d) { return s + d.data.length; }, 0) + (DOCS.some(function (d) { return d.art !== 'html'; }) ? 1450000 : 0)) + ' größer.' }) : null]),
       h('section', { class: 'blatt tafel' }, [h('h2', { text: 'Bewertung' }),
         bindCheck('noten', g, 'on', 'Note nach Notenschlüssel anzeigen', renderSettings),
         g.on ? h('p', { class: 'hinweis', text: 'Grenzen in Prozent der Gesamtpunkte, darunter Note 5.' }) : null,
@@ -810,8 +812,9 @@
       grading: D.grading.on ? D.grading : null
     };
     var html = decodeTemplate();
-    if (!DOCS.length) html = html.replace(/<!--SMU_PDFJS-->[\s\S]*?<!--\/SMU_PDFJS-->/, '');
-    var docsHtml = DOCS.map(function (d) { return '<script type="text/plain" class="smu-doc" data-name="' + esc(d.name.trim() || 'Unterlage').replace(/"/g, '&quot;') + '">' + d.data + '</' + 'script>'; }).join('\n');
+    /* pdf.js (rund 1,4 MB) nur, wenn eine Unterlage ein PDF ist; die Unterlagen selbst bleiben stehen */
+    if (!DOCS.some(function (d) { return d.art !== 'html'; })) html = html.replace(/<!--SMU_PDFJS-->[\s\S]*?<!--\/SMU_PDFJS-->/, DOCS.length ? '@@SMU_DOCS@@' : '');
+    var docsHtml = DOCS.map(function (d) { return '<script type="text/plain" class="smu-doc"' + (d.art === 'html' ? ' data-art="html"' : '') + ' data-name="' + esc(d.name.trim() || 'Unterlage').replace(/"/g, '&quot;') + '">' + d.data + '</' + 'script>'; }).join('\n');
     var jsonMeta = JSON.stringify(meta).replace(/</g, '\\u003c');
     /* Die Musterlösung kommt nie in die Schüler-Datei. Reparatur und Mutanten nur, wenn Schüler ihre Punkte nach dem
        Ausführen sehen sollen – dann versiegelt wie die Lösungen der anderen Fragen, ohne die Namen der Mutanten. */
@@ -1249,14 +1252,22 @@
   fileInput.addEventListener('change', function () { if (fileInput.files[0]) importDraft(fileInput.files[0]); fileInput.value = ''; });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDialog(); var v = document.getElementById('vorschau'); if (v) v.remove(); } });
 
-  var pdfInput = h('input', { type: 'file', id: 'datei-unterlage', accept: 'application/pdf,.pdf', multiple: true, hidden: true });
+  var pdfInput = h('input', { type: 'file', id: 'datei-unterlage', accept: 'application/pdf,.pdf,text/html,.html,.htm', multiple: true, hidden: true });
   document.body.append(pdfInput);
   pdfInput.addEventListener('change', function () {
     Array.prototype.forEach.call(pdfInput.files, function (f) {
       var rd = new FileReader();
       rd.onload = function () {
         var data = String(rd.result).replace(/^data:[^,]*,/, '');
-        if (!/^JVBER/.test(data)) { toast(f.name + ' ist keine PDF-Datei.'); return; }
+        if (/\.html?$/i.test(f.name) || f.type === 'text/html') {
+          var text = '';
+          try { text = new TextDecoder().decode(Uint8Array.from(atob(data), function (c) { return c.charCodeAt(0); })); } catch (x) { text = ''; }
+          if (!/<html[\s>]|<!doctype html/i.test(text)) { toast(f.name + ' ist keine HTML-Seite.'); return; }
+          DOCS.push({ name: f.name.replace(/\.html?$/i, '').slice(0, 60), data: data, art: 'html' }); saveDocs(); renderSettings();
+          toast('HTML-Seite hinzugefügt. Sie läuft bei Schülern abgeschottet vom Test. Nimm trotzdem nur Seiten, denen du vertraust.');
+          return;
+        }
+        if (!/^JVBER/.test(data)) { toast(f.name + ' ist keine PDF- oder HTML-Datei.'); return; }
         DOCS.push({ name: f.name.replace(/\.pdf$/i, '').slice(0, 60), data: data }); saveDocs(); renderSettings();
       };
       rd.readAsDataURL(f);

@@ -217,10 +217,10 @@
     </table></div>
     <p>In jeder Stufe stecken alle Antworten signiert im PDF. Unter „Abgaben prüfen“ siehst du sie vollständig, mit „Einzelauswertung drucken“ je Schüler auf einer Seite.</p>
 
-    <h3>Unterlagen (PDF) im Test</h3>
-    <p>Schüler können im Test erlaubte Unterlagen lesen, zum Beispiel ein Datenblatt oder einen Schaltplan. Die PDFs werden in die Schüler-Datei eingebaut, du verteilst also weiterhin nur die eine HTML-Datei.</p>
+    <h3>Unterlagen (PDF oder HTML) im Test</h3>
+    <p>Schüler können im Test erlaubte Unterlagen lesen, zum Beispiel ein Datenblatt, einen Schaltplan oder die megalib-Doku. Die Unterlagen werden in die Schüler-Datei eingebaut, du verteilst also weiterhin nur die eine HTML-Datei.</p>
     <ol>
-      <li>Klicke im Abschnitt „Unterlagen (PDF)“ auf „PDF hinzufügen“ und wähle die Datei. Für weitere Unterlagen wiederholst du das, mehrere PDFs sind möglich.</li>
+      <li>Klicke im Abschnitt „Unterlagen (PDF oder HTML)“ auf „Unterlage hinzufügen“ und wähle die Datei. Für weitere Unterlagen wiederholst du das.</li>
       <li>Gib jeder Unterlage einen Namen, zum Beispiel „Datenblatt ATmega16A“. Unter diesem Namen wählen Schüler sie im Test aus.</li>
       <li>Mit „Entfernen“ nimmst du eine Unterlage wieder heraus.</li>
       <li>Prüfe die Unterlagen in der Vorschau und erzeuge dann die Schüler-Datei.</li>
@@ -231,6 +231,13 @@
       <li>Die Trennleiste lässt sich ziehen, Strg+Mausrad zoomt am Mauszeiger, mit gedrückter Maustaste wird das Blatt verschoben.</li>
       <li>Die Seiten werden direkt im Test gezeichnet: kein eigenes Fenster, keine Links, kein Kopieren. Vollbild und Protokoll gelten weiter.</li>
       <li>Große PDFs machen die Schüler-Datei entsprechend größer. Die Größe steht in der Liste.</li>
+    </ul>
+    <p><b>HTML-Seiten</b> (eine einzige Datei, z. B. <code>megalib-doku.html</code> von der MegaKit-Doku-Seite) zeigt der Test so, wie sie sind: Reiter, Suche und Links innerhalb der Seite funktionieren.</p>
+    <ul>
+      <li>Die Seite läuft abgeschottet vom Test (<code>sandbox</code> ohne gleiche Herkunft): Sie kommt nicht an Fragen, Antworten oder Schlüssel, kann keine Fenster öffnen und nicht weg navigieren. Bilder müssen in der Datei stecken, aus dem Internet lädt sie nichts nach.</li>
+      <li>Aus einer HTML-Seite dürfen Schüler Text kopieren und in ihren Code einfügen (MegaCard- und Python-Aufgaben), auch wenn Kopieren sonst gesperrt ist. Jedes Kopieren steht mit dem Text im Protokoll. Fremder Text von außerhalb bleibt gesperrt.</li>
+      <li>Ein Klick in die Seite ist kein Fensterwechsel. Wer aus der Seite heraus in ein anderes Programm wechselt, steht wie sonst im Protokoll.</li>
+      <li>Eine HTML-Seite führt ihre eigenen Skripte aus. Nimm nur Seiten, denen du vertraust.</li>
     </ul>
 
     <h3>Speicherordner für das PDF</h3>

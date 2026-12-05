@@ -1493,8 +1493,11 @@
   }
 
   /* ---------- Fensterwechsel ---------- */
-  function noteLeave() {
+  /* imRahmen: Der Fokus war in einer HTML-Unterlage und ist von dort in ein anderes Programm gegangen */
+  function noteLeave(imRahmen) {
     if (!logging() || leaving || openLeave || Date.now() < ignoreBlurUntil) return;
+    /* Ein Klick in eine HTML-Unterlage nimmt dem Test den Fokus, verlässt das Testfenster aber nicht */
+    if (imRahmen !== true && document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('u-html-frame')) return;
     var entry = { type: 'switch', at: Date.now(), q: currentQ }, via = vermutlich();
     if (via) entry.via = via;
     S.blurs = (S.blurs || 0) + 1; S.log.push(entry); openLeave = entry; save();
@@ -1584,6 +1587,7 @@
       if (t === 'mouseup') logE('nav', 'Maustaste ' + (e.button === 3 ? 'Zurück' : 'Vor') + ' – gesperrt', qnr(e.target));
     }, true);
   });
+  /* Geht der Fokus in eine HTML-Unterlage, ist der Rahmen beim blur schon activeElement: noteLeave lässt das aus */
   window.addEventListener('blur', noteLeave);
   window.addEventListener('focus', noteBack);
   document.addEventListener('visibilitychange', function () { if (document.hidden) noteLeave(); else if (document.hasFocus()) noteBack(); });
@@ -1708,10 +1712,45 @@
      Kein eigenes Fenster und kein Rahmen: Fokus, Vollbild, Sperren und Protokoll bleiben wie im Test.
      Es gibt keine Textebene (nichts zum Kopieren) und keine Links. */
   var DOCS = Array.prototype.map.call(document.querySelectorAll('script.smu-doc'), function (s) {
-    return { name: s.getAttribute('data-name') || 'Unterlage', el: s, pdf: null, page: 1, scale: 0, text: [], q: '', hits: [], hit: -1 };
+    return { name: s.getAttribute('data-name') || 'Unterlage', art: s.getAttribute('data-art') === 'html' ? 'html' : 'pdf', el: s, pdf: null, page: 1, scale: 0, text: [], q: '', hits: [], hit: -1 };
   });
   var U = null;
-  function hasDocs() { return DOCS.length > 0 && !!window.pdfjsLib; }
+  function hasDocs() { return DOCS.length > 0 && (!!window.pdfjsLib || DOCS.every(function (d) { return d.art === 'html'; })); }
+
+  /* HTML-Unterlagen (z. B. die megalib-Doku): in einem Rahmen mit sandbox="allow-scripts", aber ohne allow-same-origin.
+     Die Seite läuft (Reiter, Suche), kommt aber nicht an Test, Antworten oder Speicher heran und kann nicht weg navigieren.
+     Ein kleines Skript in der Seite meldet Kopieren und Fokuswechsel an den Test: Kopierter Text darf in den eigenen Code. */
+  var HTML_MELDER = '<script>(function () {' +
+    'function m(x) { try { parent.postMessage(x, "*"); } catch (e) {} }' +
+    'document.addEventListener("copy", function () { m({ smuKopie: String(getSelection()) }); });' +
+    'document.addEventListener("contextmenu", function (e) { e.preventDefault(); });' +
+    'document.addEventListener("dragstart", function (e) { e.preventDefault(); });' +
+    'window.addEventListener("blur", function () { m({ smuRahmen: "weg" }); });' +
+    'window.addEventListener("focus", function () { m({ smuRahmen: "da" }); });' +
+    '})();</' + 'script>';
+  function htmlRahmen(d) {
+    if (!d.frame) {
+      var b = atob(d.el.textContent.replace(/\s+/g, '')), u = new Uint8Array(b.length);
+      for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+      var text = new TextDecoder().decode(u);
+      text = /<\/body>/i.test(text) ? text.replace(/<\/body>(?![\s\S]*<\/body>)/i, HTML_MELDER + '</body>') : text + HTML_MELDER;
+      d.frame = h('iframe', { class: 'u-html-frame', title: d.name, sandbox: 'allow-scripts', referrerpolicy: 'no-referrer' });
+      d.frame.srcdoc = text;
+    }
+    return d.frame;
+  }
+  function htmlDoc(quelle) { return DOCS.filter(function (d) { return d.frame && d.frame.contentWindow === quelle; })[0]; }
+  window.addEventListener('message', function (e) {
+    var d = htmlDoc(e.source), x = e.data;
+    if (!d || !x || typeof x !== 'object' || !S || S.phase !== 'test') return;
+    if (typeof x.smuKopie === 'string' && x.smuKopie) {
+      ideAblage = ideText(x.smuKopie);   /* darf danach in den eigenen Code eingefügt werden */
+      logE('copy', 'Aus der Unterlage „' + d.name + '“ kopiert: „' + cut(x.smuKopie) + '“');
+    } else if (x.smuRahmen === 'weg') {
+      /* Der Fokus verlässt die Unterlage: zurück in den Test ist kein Fensterwechsel, in ein anderes Programm schon */
+      setTimeout(function () { if (!document.hasFocus()) noteLeave(true); }, 80);
+    } else if (x.smuRahmen === 'da') noteBack();
+  });
   function pdfLib() {
     var L = window.pdfjsLib;
     if (!L.GlobalWorkerOptions.workerSrc) {
@@ -1744,23 +1783,25 @@
     } });
     var info = h('span', { class: 'hinweis u-info', 'aria-live': 'polite' });
     var flaeche = h('div', { class: 'u-flaeche', tabindex: '0', 'aria-label': 'Dokument' });
+    var htmlFlaeche = h('div', { class: 'u-html', hidden: true });
     var kopfU = h('div', { class: 'u-kopf' }, [tabs,
-      h('div', { class: 'u-gruppe' }, [
+      h('div', { class: 'u-gruppe u-nur-pdf' }, [
         h('button', { class: 'btn klein', type: 'button', title: 'Vorige Seite', 'aria-label': 'Vorige Seite', text: '◀', onclick: function () { goto(cur.page - 1); } }),
         seite, von,
         h('button', { class: 'btn klein', type: 'button', title: 'Nächste Seite', 'aria-label': 'Nächste Seite', text: '▶', onclick: function () { goto(cur.page + 1); } })]),
-      h('div', { class: 'u-gruppe' }, [
+      h('div', { class: 'u-gruppe u-nur-pdf' }, [
         h('button', { class: 'btn klein', type: 'button', title: 'Verkleinern', 'aria-label': 'Verkleinern', text: '−', onclick: function () { zoom(cur.scale / 1.2); } }),
         h('button', { class: 'btn klein', type: 'button', title: 'Vergrößern', 'aria-label': 'Vergrößern', text: '+', onclick: function () { zoom(cur.scale * 1.2); } }),
         h('button', { class: 'btn klein', type: 'button', title: 'Auf Fensterbreite', text: 'Breite', onclick: function () { zoom(0); } })]),
       inhalt,
-      h('div', { class: 'u-gruppe' }, [such,
+      h('div', { class: 'u-gruppe u-nur-pdf' }, [such,
         h('button', { class: 'btn klein', type: 'button', title: 'Voriger Treffer', 'aria-label': 'Voriger Treffer', text: '↑', onclick: function () { suchen(such.value, -1); } }),
         h('button', { class: 'btn klein', type: 'button', title: 'Nächster Treffer', 'aria-label': 'Nächster Treffer', text: '↓', onclick: function () { suchen(such.value, 1); } }),
         info])]);
     var teiler = h('div', { class: 'u-teiler', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Breite der Unterlagen', tabindex: '0',
       title: 'Ziehen, um die Unterlagen breiter oder schmäler zu machen' });
-    var panel = h('div', { class: 'unterlagen', id: 'unterlagen', role: 'region', 'aria-label': 'Unterlagen', hidden: true }, [teiler, kopfU, flaeche]);
+    var panel = h('div', { class: 'unterlagen', id: 'unterlagen', role: 'region', 'aria-label': 'Unterlagen', hidden: true }, [teiler, kopfU, flaeche, htmlFlaeche]);
+    inhalt.classList.add('u-nur-pdf');
 
     /* Trennleiste zwischen Test und Unterlagen: Breite als Anteil des Fensters, pro Gerät gemerkt */
     var ANTEIL = 'smue:unterlagen-breite';
@@ -1803,9 +1844,21 @@
     function fit(vp1) { return Math.max(0.3, (flaeche.clientWidth - 44) / vp1.width); }
     function show(d) {
       if (cur === d) return ready;
-      if (cur) cur.page = curPage();
+      if (cur && cur.art === 'pdf') cur.page = curPage();
       cur = d; token++;
       DOCS.forEach(function (x) { x.tab.setAttribute('aria-selected', x === d ? 'true' : 'false'); });
+      var istHtml = d.art === 'html';
+      Array.prototype.forEach.call(kopfU.querySelectorAll('.u-nur-pdf'), function (el) { el.hidden = istHtml; });
+      flaeche.hidden = istHtml; htmlFlaeche.hidden = !istHtml;
+      if (istHtml) {
+        /* Der Rahmen bleibt im Dokument: Beim Umhängen würde die Seite neu laden und ihren Stand verlieren */
+        var f = htmlRahmen(d);
+        if (!f.parentNode) htmlFlaeche.append(f);
+        Array.prototype.forEach.call(htmlFlaeche.children, function (c) { c.hidden = c !== f; });
+        info.textContent = '';
+        ready = Promise.resolve();
+        return ready;
+      }
       flaeche.textContent = ''; pages = []; inhalt.textContent = ''; info.textContent = 'Lädt …';
       such.value = d.q;
       var my = token;
@@ -2049,7 +2102,7 @@
       show(cur || DOCS[0]);
     }
     function schliessen(knopf) {
-      if (cur) cur.page = curPage();
+      if (cur && cur.art === 'pdf') cur.page = curPage();
       panel.hidden = true;
       document.body.classList.remove('u-offen');
       if (knopf) { knopf.textContent = 'Unterlagen'; knopf.setAttribute('aria-expanded', 'false'); }
