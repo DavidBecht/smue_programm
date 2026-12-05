@@ -562,7 +562,7 @@
       return h('div', { id: p + '-mc-soll', class: 'mc-soll-lehrer' }, [
         h('p', { class: 'hinweis', text: !y.soll.length ? 'Noch keine Sollbilder. Sie entstehen aus der Musterlösung.' : aktuell ? y.soll.length + ' Sollbilder, passend zur Musterlösung:' : 'Die Sollbilder passen nicht mehr zu Musterlösung, Dateien oder Ablauf. Bitte neu erzeugen.' }),
         h('div', { class: 'mc-paar' }, y.soll.map(function (s) {
-          return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s' + (y.leds ? ', LEDs ' + ('00000000' + s.portc.toString(2)).slice(-8) : '') + ')' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]);
+          return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s' + (y.leds ? ', LEDs ' + ('00000000' + s.portc.toString(2)).slice(-8) : '') + ')' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1, y.leds ? s.portc : null)]);
         }))]);
     }
     var sollBox = h('div', {}, [sollZeigen()]);

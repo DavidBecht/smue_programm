@@ -22,12 +22,20 @@
     return { c: c, ctx: ctx };
   }
 
-  /* Ein Display-Bild, z. B. Soll und Ist eines Prüfpunkts */
-  function bild(bytes, massstab) {
-    var s = massstab || 2, l = leinwand(128 * s + 4, 64 * s + 4);
-    l.ctx.fillStyle = F.RAND; l.ctx.fillRect(0, 0, 128 * s + 4, 64 * s + 4);
+  /* Ein Display-Bild, z. B. Soll und Ist eines Prüfpunkts. Mit portc (0–255) darunter die LEDs L7 … L0. */
+  function bild(bytes, massstab, portc) {
+    var s = massstab || 2, w = 128 * s + 4, hd = 64 * s + 4, leds = typeof portc === 'number', l = leinwand(w, hd + (leds ? 16 : 0));
+    l.ctx.fillStyle = F.RAND; l.ctx.fillRect(0, 0, w, hd);
     oled(l.ctx, bytes, 2, 2, s);
+    if (leds) {
+      l.ctx.fillStyle = F.PANEL; l.ctx.fillRect(0, hd, w, 16);
+      for (var i = 0; i < 8; i++) {
+        l.ctx.fillStyle = (portc >> i) & 1 ? F.LED_AN : F.LED_AUS;
+        l.ctx.beginPath(); l.ctx.arc(w / 2 + (3.5 - i) * 14, hd + 8, 5, 0, 2 * Math.PI); l.ctx.fill();
+      }
+    }
     l.c.className = 'mc-bild'; l.c.setAttribute('role', 'img');
+    l.c.setAttribute('aria-label', 'Display' + (leds ? ', LEDs L7 bis L0: ' + ('00000000' + portc.toString(2)).slice(-8) : ''));
     return l.c;
   }
 

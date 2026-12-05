@@ -667,14 +667,14 @@
         ergebnis.append(h('figure', { class: 'mc-punkt ' + (p.gleich ? 'full' : 'wrong') }, [
           h('figcaption', { text: (p.gleich ? '✓ ' : '✗ ') + p.name + ' (' + C.fmt(s.zeit) + ' s)' + (p.gleich ? '' : p.abweichung && p.abweichung < 8192 ? ': ' + p.abweichung + ' Pixel anders' : '') + (p.leds === false ? ', LEDs anders' : '') }),
           h('div', { class: 'mc-paar' }, [
-            q.mc.zeigen !== false ? h('div', {}, [h('span', { class: 'k', text: 'Soll' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]) : null,
-            h('div', {}, [h('span', { class: 'k', text: 'Dein Programm' }), window.SMU_MEGACARD.bild(ist, 1)])])]));
+            q.mc.zeigen !== false ? h('div', {}, [h('span', { class: 'k', text: 'Soll' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1, q.mc.leds ? s.portc : null)]) : null,
+            h('div', {}, [h('span', { class: 'k', text: 'Dein Programm' }), window.SMU_MEGACARD.bild(ist, 1, q.mc.leds && p.portc !== null ? p.portc : null)])])]));
       });
       logE('check', 'MegaCard-Prüfpunkte verglichen: ' + x.gleich + ' von ' + x.anzahl + ' stimmen' + (q.mc.punkteZeigen !== false ? ', ' + C.fmt(x.punkte) + ' von ' + C.fmt(max) + ' Punkten.' : '.'), qnr(pruefen));
     } });
     var soll = q.mc.zeigen !== false ? h('details', { class: 'mc-soll' }, [h('summary', { text: 'So soll es aussehen (' + q.mc.soll.length + ' Prüfpunkte)' }),
       h('p', { class: 'hinweis', text: 'Ablauf: ' + mcSchritte(q).join(' · ') + '. Die Zeit ist virtuell: _delay_ms zählt genau, jeder Schleifendurchlauf 1 µs.' }),
-      h('div', { class: 'mc-paar' }, q.mc.soll.map(function (s) { return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s)' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1)]); }))]) : null;
+      h('div', { class: 'mc-paar' }, q.mc.soll.map(function (s) { return h('div', {}, [h('span', { class: 'k', text: s.name + ' (' + C.fmt(s.zeit) + ' s)' }), window.SMU_MEGACARD.bild(C.mcBytes(s.bild), 1, q.mc.leds ? s.portc : null)]); }))]) : null;
     var wurzel = h('div', { class: 'ide mc' }, [tabs,
       h('div', { class: 'mc-koerper' }, [h('div', { class: 'ide-flaechen' }, [lesen, flaeche]),
         h('div', { class: 'mc-rechts' }, [karte.el, h('div', { class: 'pruefzeile' }, [start, stopp, pruefen]), meldung])]),
