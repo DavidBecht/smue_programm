@@ -259,7 +259,9 @@
     var max = maxPoints(q), anteil = pyMutantenPunkte(q), n = (q.py.mutanten || []).length;
     if (!e.rot || !e.gruen) return 0;
     var k = e.mutanten.filter(Boolean).length;
-    return k >= n ? max : Math.min(roundHalf(max - anteil + anteil * k / n), Math.max(0, max - 0.5));
+    /* Anteil 0: Mutanten zählen nicht, ein übersehener kostet also auch keinen halben Punkt */
+    if (k >= n || anteil <= 0) return max;
+    return Math.min(roundHalf(max - anteil + anteil * k / n), Math.max(0, max - 0.5));
   }
   function pyRot(r) { return !r.zeit && (r.abbruch || r.fehlgeschlagen > 0); }
   function pyGruen(r) { return !r.abbruch && r.gelaufen > 0 && r.fehlgeschlagen === 0; }

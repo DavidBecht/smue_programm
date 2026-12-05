@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: release
@@ -51,7 +52,7 @@ jobs:
         run: |
           v=$(node -p "require('./package.json').version")
           awk -v v="$v" '/^## /{p = (index($0, "## " v " ") == 1 || $0 == "## " v); next} p' CHANGELOG.md > notizen.md
-          node -e "const d=require('./tests/ergebnisse.json');require('fs').appendFileSync('notizen.md','\n**Tests:** '+(d.gesamt-d.fehler)+' von '+d.gesamt+' bestanden. Bericht: https://bac-htl.github.io/smue_programm/tests.html\n')"
+          node -e "const d=require('./tests/ergebnisse.json');require('fs').appendFileSync('notizen.md','\n**Tests:** '+(d.gesamt-d.fehler)+' von '+d.gesamt+' bestanden. Bericht: https://hif-applications.github.io/smue_programm/tests.html\n')"
           cp tests/ergebnisse.json Testergebnisse.json
       - name: Release und Tag anlegen
         if: steps.v.outputs.neu == 'ja'
@@ -60,3 +61,9 @@ jobs:
         run: |
           gh release create "${{ steps.v.outputs.tag }}" dist/Smue-Programm.html Testergebnisse.json \
             --target "$GITHUB_SHA" --title "Smü-Programm ${{ steps.v.outputs.tag }}" --notes-file notizen.md
+      # Doku-Seite neu bauen, damit Online-Version und Versionscheck den neuen Release ausliefern
+      - name: Doku-Seite aktualisieren
+        if: steps.v.outputs.neu == 'ja'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main

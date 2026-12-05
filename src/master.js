@@ -1266,6 +1266,128 @@
   docsDb('readonly', function (s) { return s.get('docs'); }).then(function (a) { DOCS = cleanDocs(a); if (DOCS.length) renderSettings(); }, function () {});
   docsDb('readonly', function (s) { return s.get('entwurf'); }).then(function (e) { if (e && e.handle && typeof e.handle.createWritable === 'function') ENTWURF = e; }, function () {});
 
+  /* ---------- Versionscheck beim Start ----------
+     Nur in der heruntergeladenen Datei (file://), nicht online und nicht eingebettet. Fragt die Doku-Seite nach der neuesten
+     geprüften Version (version.json). Ist sie neuer, erscheint oben ein Hinweis. „Jetzt aktualisieren“:
+     - Chrome und Edge: Die neue Datei wird über diese Datei geschrieben (einmal im Speichern-Dialog bestätigen, danach gemerkt),
+       dann lädt die Seite neu und die neue Version läuft. Entwurf und Unterlagen bleiben im Browser erhalten.
+     - Andere Browser: Die neue Datei kommt in den Download-Ordner, öffnen muss man sie selbst.
+     Ohne Internet passiert nichts. */
+  var UPDATE_URL = 'https://hif-applications.github.io/smue_programm/';
+  var VERSION = window.__SMU_VERSION || '0.0.0';
+  var PROGRAMM = null; // gemerkte Programmdatei (FileSystemFileHandle)
+  var HTML_TYP = [{ description: 'Smü-Programm', accept: { 'text/html': ['.html'] } }];
+  function istNeuer(a, b) {
+    var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+    for (var i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  }
+  function holen(url, ms, art) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, ms) : 0;
+    return fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r[art]();
+    }).then(function (x) { clearTimeout(t); return x; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function dateiName() {
+    try { return decodeURIComponent(location.pathname.split('/').pop()) || 'Smue-Programm.html'; } catch (e) { return 'Smue-Programm.html'; }
+  }
+  function updateBanner(v) {
+    var b = document.getElementById('update');
+    b.textContent = '';
+    b.append(
+      h('span', { text: 'Neue Version ' + v + ' verfügbar (du hast ' + VERSION + ').' }),
+      h('span', { class: 'zeile' }, [
+        h('a', { class: 'btn klein still', href: UPDATE_URL + 'changelog.html', target: '_blank', rel: 'noopener', text: 'Was ist neu?' }),
+        h('button', { class: 'btn klein still', type: 'button', id: 'knopf-update-spaeter', text: 'Später', onclick: function () { b.hidden = true; } }),
+        h('button', { class: 'btn klein voll', type: 'button', id: 'knopf-update', text: 'Jetzt aktualisieren', onclick: function () { aktualisieren(v); } })
+      ]));
+    b.hidden = false;
+  }
+  function aktualisieren(v) {
+    persist();
+    if (!fsApi()) { laden(v, null); return; }
+    if (PROGRAMM) {
+      // Gemerkte Datei: Erlaubnis holen (braucht den Klick), sonst wie beim ersten Mal
+      permitted(PROGRAMM).then(function (ok) { if (ok) laden(v, PROGRAMM); else erklaeren(v); });
+      return;
+    }
+    erklaeren(v);
+  }
+  function erklaeren(v) {
+    var name = dateiName();
+    dialog('Auf Version ' + v + ' aktualisieren', [
+      h('p', { text: 'Im nächsten Fenster wählst du die Datei, die gerade offen ist, und bestätigst „Ersetzen“:' }),
+      h('p', {}, [h('code', { text: name })]),
+      h('p', { class: 'hinweis', text: 'Dann lädt das Programm die neue Version herunter, schreibt sie über diese Datei und startet neu. Dein Entwurf bleibt erhalten. Das Programm merkt sich die Datei, beim nächsten Mal geht es ohne dieses Fenster.' })
+    ], [
+      h('button', { class: 'btn', type: 'button', text: 'Abbrechen', onclick: closeDialog }),
+      h('button', { class: 'btn voll', type: 'button', id: 'update-weiter', text: 'Datei wählen', onclick: function () {
+        closeDialog();
+        // Der Dialog muss direkt im Klick öffnen, daher vor dem Herunterladen
+        window.showSaveFilePicker({ suggestedName: name, types: HTML_TYP, id: 'smue-programm', startIn: 'downloads' })
+          .then(function (handle) { laden(v, handle); }, function (err) {
+            if (!err || err.name !== 'AbortError') toast('Der Speichern-Dialog ließ sich nicht öffnen.');
+          });
+      } })
+    ]);
+  }
+  function updateKnopf(an) {
+    var k = document.getElementById('knopf-update');
+    if (k) { k.disabled = !an; k.textContent = an ? 'Jetzt aktualisieren' : 'Wird geladen …'; }
+  }
+  function laden(v, handle) {
+    updateKnopf(false);
+    holen(UPDATE_URL + 'app/Smue-Programm.html', 180000, 'text').then(function (html) {
+      // Nur eine vollständige Datei mit genau dieser Version schreiben
+      if (!/^<!doctype html>/i.test(html) || html.indexOf('window.__SMU_VERSION="' + v + '"') < 0 || !/<\/html>\s*$/.test(html)) throw new Error('inhalt');
+      if (!handle) return saveFile('Smue-Programm.html', html, 'text/html').then(function () {
+        updateKnopf(true);
+        dialog('Version ' + v + ' heruntergeladen', [
+          h('p', { text: 'Die neue Datei liegt im Download-Ordner (eventuell mit einer Zahl im Namen). Öffne sie per Doppelklick und schließe dieses Fenster.' }),
+          h('p', { class: 'hinweis', text: 'Speichere vorher deinen Entwurf mit „Entwurf speichern“, falls die neue Datei ihn nicht von selbst zeigt.' })
+        ], [h('button', { class: 'btn voll', type: 'button', text: 'Verstanden', onclick: closeDialog })]);
+      });
+      return writeHandle(handle, html).then(function () {
+        if (handle.name !== dateiName()) {
+          updateKnopf(true);
+          dialog('Version ' + v + ' gespeichert', [
+            h('p', { text: 'Die neue Version liegt jetzt in „' + handle.name + '“, nicht in dieser Datei. Öffne sie per Doppelklick und schließe dieses Fenster.' })
+          ], [h('button', { class: 'btn voll', type: 'button', text: 'Verstanden', onclick: closeDialog })]);
+          return;
+        }
+        PROGRAMM = handle;
+        try { sessionStorage.setItem('smue-update', v); } catch (e) { /* nur Hinweis nach dem Neustart */ }
+        return docsDb('readwrite', function (s) { try { s.put(handle, 'programm'); } catch (e) { /* nicht speicherbar: beim nächsten Mal wieder wählen */ } })
+          .catch(function () {}).then(function () { location.reload(); });
+      });
+    }).catch(function (err) {
+      updateKnopf(true);
+      toast(err && err.message === 'inhalt' ? 'Die neue Version kam unvollständig an. Bitte später nochmal versuchen.'
+        : 'Die neue Version ließ sich nicht laden. Ist der Computer online?');
+    });
+  }
+  function versionPruefen() {
+    if (location.protocol !== 'file:') return;
+    var erwartet = null;
+    try { erwartet = sessionStorage.getItem('smue-update'); sessionStorage.removeItem('smue-update'); } catch (e) { /* egal */ }
+    if (erwartet === VERSION) toast('Aktualisiert auf Version ' + VERSION + '.');
+    else if (erwartet) {
+      // Geschrieben wurde in eine andere Datei mit gleichem Namen: Datei vergessen, beim nächsten Mal neu wählen
+      PROGRAMM = null; docsDb('readwrite', function (s) { s.delete('programm'); }).catch(function () {});
+      dialog('Diese Datei ist noch die alte Version', [
+        h('p', { text: 'Version ' + erwartet + ' wurde in eine andere Datei namens „' + dateiName() + '“ gespeichert, zum Beispiel in einem anderen Ordner. Öffne diese per Doppelklick oder aktualisiere nochmal und wähle genau diese Datei.' })
+      ], [h('button', { class: 'btn voll', type: 'button', text: 'Verstanden', onclick: closeDialog })]);
+    }
+    holen(UPDATE_URL + 'version.json', 8000, 'json').then(function (d) {
+      if (d && /^\d+\.\d+\.\d+$/.test(d.version) && istNeuer(d.version, VERSION)) updateBanner(d.version);
+    }).catch(function () { /* offline: kein Hinweis */ });
+  }
+  docsDb('readonly', function (s) { return s.get('programm'); }).then(function (p) {
+    if (p && typeof p.createWritable === 'function') PROGRAMM = p;
+  }, function () {}).then(versionPruefen);
+
   renderSettings(); renderAdd(); renderQuestions();
   window.SMU_HILFE.init();
   /* Die Kopfleiste kann umbrechen; die Seitenleiste richtet sich nach ihrer echten Höhe */

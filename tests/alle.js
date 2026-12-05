@@ -14,6 +14,8 @@ const H = require('./hilfsmittel');
   await require('./k8_export')();
   await require('./k9_ueberspringen_protokoll')();
   await require('./k10_python')();
+  await require('./k11_python_luecken')();
+  await require('./k12_update')();
   await require('./k11_sicherung')();
   await require('./k12_lehrercode')();
   await require('./k13_megacard')();

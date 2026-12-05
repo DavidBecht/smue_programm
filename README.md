@@ -2,8 +2,8 @@
 
 Schriftliche Mitarbeitsüberprüfungen im Browser. Das Lehrer-Programm erzeugt eine einzige HTML-Datei für die Schüler. Sie läuft ohne Internet, hat einen Timer, kontrolliert automatisch und speichert ein PDF mit der Auswertung.
 
-- **Doku und Online-Version:** https://bac-htl.github.io/smue_programm/
-- **Download:** [Neueste Version](https://github.com/BAC-HTL/smue_programm/releases/latest), dort die Datei `Smue-Programm.html`
+- **Doku und Online-Version:** https://hif-applications.github.io/smue_programm/
+- **Download:** [Neueste Version](https://github.com/HIF-Applications/smue_programm/releases/latest), dort die Datei `Smue-Programm.html`
 
 ## Entwickeln
 

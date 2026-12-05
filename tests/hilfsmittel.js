@@ -28,6 +28,8 @@ async function stop() { await browser.close(); }
 // Seite mit verstellbarer Uhr; window.__uhr(ms) springt vor
 async function kontext() {
   const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 800 } });
+  // Kein echter Versionscheck in den Tests; die Testklasse K12 setzt eigene Antworten
+  await ctx.route(/hif-applications\.github\.io/, r => r.abort());
   await ctx.addInitScript(() => {
     const echt = Date.now.bind(Date); window.__off = 0;
     Date.now = () => echt() + window.__off;
