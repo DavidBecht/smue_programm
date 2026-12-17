@@ -318,6 +318,70 @@ module.exports = async function () {
     const e = await window.SMU.pythonNachtragen(abgabe, { questions: [q], grading: null }, window.SMU_PYRUN.neu);
     return [e.earned, e.hinweise.length, /standen 1 Punkte, nachgerechnet sind es 4/.test(e.hinweise.join())].join('|');
   }, codeFrage()));
+  await fall('ÄK-PY21', 'sqlite3: Vorschläge auch bei den Parametern connection und cursor, nur wenn sqlite3 importiert ist', 'true|true|true|true|false', () => p.evaluate(async () => {
+    const l = window.SMU_PYRUN.neu(), N = String.fromCharCode(10), r = [];
+    const frage = async (zeilen, name) => {
+      const v = await l.vorschlag({}, zeilen.join(N), zeilen.length, zeilen[zeilen.length - 1].length);
+      return v.some(x => x[0] === name);
+    };
+    const imp = 'import sqlite3';
+    r.push(await frage([imp, 'def aufgabe(connection):', '    connection.'], 'executemany'));
+    r.push(await frage([imp, 'def aufgabe(cursor):', '    cursor.'], 'fetchall'));
+    r.push(await frage([imp, 'def aufgabe(connection):', '    cursor = connection.cursor()', '    cursor.'], 'fetchone'));
+    r.push(await frage([imp, 'def aufgabe(conn, x=1):', '    conn.'], 'commit'));
+    r.push(await frage(['def aufgabe(cursor):', '    cursor.'], 'fetchall'));
+    l.stopp();
+    return r.join('|');
+  }));
+  await fall('ÄK-PY22', 'Nebeneinander: jede Hälfte hat ihren Tab direkt darüber; einzeln stehen beide Tabs in der gemeinsamen Leiste', 'rechner.py 🔒|test.py ✎|true|true|true|true|gemeinsam', async () => {
+    const { m, f } = await vorschau(basis({ questions: [Object.assign(frage(), { py: Object.assign(frage().py, { vervoll: false }) })] }));
+    await m.setViewportSize({ width: 1600, height: 900 });
+    const ide = f.locator('.ide').first();
+    if (await f.locator('#py-teilen-qp').getAttribute('aria-pressed') !== 'true') await f.locator('#py-teilen-qp').click();
+    const lage = async (tab, flaeche) => { const t = await ide.locator(tab).boundingBox(), p = await ide.locator(flaeche).boundingBox(); return t.y + t.height <= p.y + 1 && t.x >= p.x - 1 && t.x + t.width <= p.x + p.width + 1; };
+    const r = [(await ide.locator('.ide-kopf.quelle .ide-tab').textContent()).trim(), (await ide.locator('.ide-kopf.test .ide-tab').textContent()).trim(),
+      await lage('.ide-kopf.quelle .ide-tab', '.ide-flaeche.quelle'), await lage('.ide-kopf.test .ide-tab', '.ide-flaeche.test'),
+      await ide.locator('.ide-kopf.quelle .ide-tab').getAttribute('aria-selected') === 'true', await ide.locator('.ide-kopf.test .ide-tab').getAttribute('aria-selected') === 'true'];
+    await f.locator('#py-teilen-qp').click();
+    r.push(await ide.locator('.ide-leiste .ide-tab').count() === 2 ? 'gemeinsam' : 'getrennt');
+    await m.close();
+    return r.join('|');
+  });
+  await fall('ÄK-PD01', 'pandas nur in der Schüler-Datei, wenn eine Aufgabe es verwendet (dann samt numpy und Abhängigkeiten)', 'false,false,false,false,false|true,true,true,true,true', async () => {
+    const r = [];
+    for (const start of ['print(1)\n', 'import pandas as pd\n']) {
+      const m = await master(ctx, basis({ questions: [codeFrage({ vervoll: false, start: start })] }));
+      const [html] = await erzeugt(m);
+      await m.close();
+      r.push(['pandas', 'numpy', 'python-dateutil', 'pytz', 'six'].map(t => html.includes('id="smu-py-' + t + '">')).join());
+    }
+    return r.join('|');
+  });
+  await fall('ÄK-PD02', 'Schüler-Datei: pd.read_sql mit sqlite3 läuft, Punkte stehen nach dem Ausführen da', 'true|2 von 2|false', async () => {
+    const start = 'import sqlite3\nimport pandas as pd\n\ndef aufgabe(connection):\n    return pd.read_sql("SELECT 1 AS a", connection)\n\nprint(aufgabe(sqlite3.connect(":memory:")).to_string(index=False))\n';
+    const tests = 'import sqlite3, unittest\nfrom loesung import aufgabe\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(list(aufgabe(sqlite3.connect(":memory:"))["a"]), [1])\n    def test_b(self):\n        self.assertEqual(len(aufgabe(sqlite3.connect(":memory:"))), 1)\n';
+    const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false, start: start, tests: tests, muster: start, anhang: [{ name: 'daten.db', b64: '' }] })] }));
+    await m.setViewportSize({ width: 1600, height: 900 });
+    await f.locator('#py-start-qc').click();
+    await f.locator('#py-punkte-qc').filter({ hasText: /Tests bestanden/ }).waitFor({ timeout: 120000 });
+    const r = [/a\s+1/.test(await f.locator('#py-aus-qc').textContent()), (await f.locator('#py-punkte-qc').textContent()).includes('2 von 2 Tests') ? '2 von 2' : '?', await f.locator('#py-teilen-qc').getAttribute('aria-pressed')];
+    await m.close();
+    return r.join('|');
+  });
+  await fall('ÄK-PD03', 'Vorschläge zu pandas kommen schnell genug: pd. und df. nach pd.read_sql', 'true|true|true', () => p.evaluate(async () => {
+    const l = window.SMU_PYRUN.neu(), N = String.fromCharCode(10), r = [];
+    const frage = async (zeilen, name) => {
+      const v = await l.vorschlag({}, zeilen.join(N), zeilen.length, zeilen[zeilen.length - 1].length);
+      return v.some(x => x[0] === name);
+    };
+    await l.start();
+    const imp = 'import pandas as pd', t = performance.now();
+    r.push(await frage([imp, 'pd.'], 'read_sql'));
+    r.push(await frage([imp, 'def f(connection):', '    df = pd.read_sql("x", connection)', '    df.'], 'to_string'));
+    r.push(performance.now() - t < 30000);
+    l.stopp();
+    return r.join('|');
+  }));
   await fall('ÄK-MD01', 'Markdown im Fragetext: Überschrift, fett, Code, Liste und gefärbter Python-Block; __init__ bleibt', 'Verdoppeln|verdopple(x)|verdopple(2),__init__|2|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false })] }));
     const t = f.locator('.frage.md').first();

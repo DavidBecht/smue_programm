@@ -489,19 +489,26 @@
     Object.keys(dateien).forEach(function (k) { if (k !== EIGENE) sichtbar[k] = dateien[k]; });
     if (art === 'code' && q.py.testsZeigen && q.py.tests) sichtbar[C.pyTestName(q)] = q.py.tests;
     var namen = Object.keys(sichtbar), zelle = !namen.length;
-    var quellName = namen[0], aktiv = EIGENE, geteilt = !zelle && window.innerWidth >= 1200, quellen = {};
+    var quellName = namen[0], aktiv = EIGENE, quellen = {};
+    /* Von selbst nebeneinander nur, wenn es etwas zu lesen gibt, nicht bei einer bloßen Datenbank als Anhang */
+    var geteilt = !zelle && window.innerWidth >= 1200 && namen.some(function (k) { return typeof sichtbar[k] === 'string'; });
     var flaecheQuelle = h('div', { class: 'ide-flaeche quelle' }), flaecheTest = h('div', { class: 'ide-flaeche test', id: 'a-' + q.id });
     var tabTest = h('button', { type: 'button', class: 'ide-tab', role: 'tab', title: EIGENE, text: EIGENE.split('/').pop() + ' ✎', onclick: function () { zeigen(EIGENE); } });
     var tabQuelle = h('button', { type: 'button', class: 'ide-tab', role: 'tab', onclick: function () { zeigen(quellName); } });
     var teilen = h('button', { type: 'button', class: 'btn klein still', id: 'py-teilen-' + q.id, text: 'Nebeneinander', title: 'Die Dateien der Aufgabe und deine Datei gleichzeitig zeigen', onclick: function () { geteilt = !geteilt; stand(); } });
     var wurzel = h('div', { class: 'ide' + (zelle ? ' zelle' : '') });
+    /* Nebeneinander: Jede Hälfte hat ihre eigene Tab-Leiste, die Tabs wandern dafür aus der gemeinsamen Leiste darüber */
+    var leiste = h('div', { class: 'ide-leiste', role: 'tablist' }), platz = h('span', { class: 'platz' });
+    var kopfQuelle = h('div', { class: 'ide-kopf quelle', role: 'tablist' }), kopfTest = h('div', { class: 'ide-kopf test', role: 'tablist' });
     function stand() {
       if (zelle) return;
       wurzel.classList.toggle('geteilt', geteilt);
       teilen.setAttribute('aria-pressed', geteilt ? 'true' : 'false');
       tabQuelle.textContent = quellName.split('/').pop() + ' 🔒'; tabQuelle.title = quellName;
-      tabTest.setAttribute('aria-selected', aktiv === EIGENE ? 'true' : 'false');
-      tabQuelle.setAttribute('aria-selected', aktiv !== EIGENE ? 'true' : 'false');
+      if (geteilt) { kopfQuelle.append(tabQuelle); kopfTest.append(tabTest); }
+      else { leiste.insertBefore(tabQuelle, platz); leiste.insertBefore(tabTest, tabQuelle); }
+      tabTest.setAttribute('aria-selected', geteilt || aktiv === EIGENE ? 'true' : 'false');
+      tabQuelle.setAttribute('aria-selected', geteilt || aktiv !== EIGENE ? 'true' : 'false');
       flaecheTest.hidden = !geteilt && aktiv !== EIGENE;
       flaecheQuelle.hidden = !geteilt && aktiv === EIGENE;
       Array.prototype.forEach.call(flaecheQuelle.children, function (el) { el.hidden = el.getAttribute('data-datei') !== quellName; });
@@ -580,15 +587,16 @@
       }).then(function () { knopf.disabled = false; });
     } });
     var mitte = h('div', { class: 'ide-mitte' }, [
-      h('div', { class: 'ide-flaechen' }, [flaecheQuelle, flaecheTest]),
+      h('div', { class: 'ide-flaechen' }, [zelle ? null : kopfQuelle, zelle ? null : kopfTest, flaecheQuelle, flaecheTest]),
       h('div', { class: 'ide-konsole' }, [h('div', { class: 'pruefzeile' }, [knopf, urteil, punkte]), aus])]);
     if (zelle) {
       flaecheQuelle.hidden = true;
       wurzel.append(h('div', { class: 'ide-koerper' }, [mitte]));
     } else {
       wurzel.append(
-        h('div', { class: 'ide-leiste', role: 'tablist' }, [tabTest, tabQuelle, h('span', { class: 'platz' }), teilen]),
+        leiste,
         h('div', { class: 'ide-koerper' }, [mitte, h('nav', { class: 'ide-baum', 'aria-label': 'Dateien' }, [h('b', { text: 'Dateien' }), baum(namen.concat([EIGENE]), EIGENE, zeigen)])]));
+      leiste.append(tabTest, tabQuelle, platz, teilen);
       zeigen(quellName); aktiv = EIGENE; stand();
     }
     return [frageEl(q, 'py-text'), wurzel];

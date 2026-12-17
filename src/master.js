@@ -842,7 +842,7 @@
     var editorJs = function () { return new TextDecoder().decode(Uint8Array.from(atob(document.getElementById('smu-editor').textContent.trim()), function (c) { return c.charCodeAt(0); })); };
     /* Jedi nur mitgeben, wenn mindestens eine Python-Aufgabe Vorschläge anbietet */
     var mitVorschlag = questions.some(function (q) { return q.type === 'python' && q.py.vervoll !== false; });
-    /* numpy und Pillow (je rund 1–4 MB) nur, wenn eine Python-Aufgabe sie verwendet */
+    /* numpy, Pillow und pandas (je rund 1–6 MB) nur, wenn eine Python-Aufgabe sie verwendet */
     var pyCode = questions.filter(function (q) { return q.type === 'python'; }).map(function (q) {
       return [q.py.start, q.py.dateien, q.py.tests, q.py.muster, q.py.fix].concat((q.py.mutanten || []).map(function (m) { return m.dateien; })).join('\n');
     }).join('\n');

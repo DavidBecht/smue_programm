@@ -2,10 +2,11 @@
    (<script type="text/plain" id="smu-py-…">). Gemeinsam für Schüler-Datei und Lehrer-Programm. */
 (function (root) {
   'use strict';
-  var TEILE = ['asm', 'loader', 'wasm', 'stdlib', 'lock', 'jedi', 'parso', 'numpy', 'pillow'];
+  var TEILE = ['asm', 'loader', 'wasm', 'stdlib', 'lock', 'jedi', 'parso', 'numpy', 'pillow', 'pandas', 'python-dateutil', 'pytz', 'six'];
   /* Fertig übersetzte Pakete (Wheels aus der Pyodide-Verteilung). Sie kommen nur in Schüler-Dateien, deren
      Python-Aufgaben sie importieren, und werden beim Start mit loadPackage geladen. */
-  var PAKETE = { numpy: /\bnumpy\b|\bzeige\s*\(/, pillow: /\bPIL\b/ };
+  var PANDAS = /\bpandas\b/; /* python-dateutil, pytz und six braucht pandas, loadPackage holt sie nicht aus dem Netz */
+  var PAKETE = { numpy: /\bnumpy\b|\bzeige\s*\(|\bpandas\b/, pillow: /\bPIL\b/, pandas: PANDAS, 'python-dateutil': PANDAS, pytz: PANDAS, six: PANDAS };
   var START_MS = 60000, LAUF_MS = 10000;
 
   function da(t) { return !!document.getElementById('smu-py-' + t); }
@@ -15,7 +16,7 @@
 
   /* Läuft in Python: Dateien frisch anlegen, Test ausführen, Ergebnis als JSON */
   var LAEUFER = [
-    'import sys, io, os, json, shutil, types, unittest, importlib, traceback, contextlib',
+    'import sys, io, os, re, json, shutil, types, unittest, importlib, traceback, contextlib',
     'sys.dont_write_bytecode = True',
     'wurzel = "/tmp/smu"',
     'def _smu_dateien(dateien_json):',
@@ -45,17 +46,39 @@
     '    if wurzel not in sys.path:',
     '        sys.path.insert(0, wurzel)',
     '    importlib.invalidate_caches()',
+    '# Jedi kennt den Typ eines Parameters nicht, also gäbe es in def aufgabe(cursor) keine Vorschläge. Nur für die',
+    '# Vorschläge wird er nach dem üblichen Namen ergänzt, wenn die Datei sqlite3 importiert. Die Zeile mit dem Cursor',
+    '# bleibt unverändert, damit die Spalte stimmt.',
+    '_SMU_TYPEN = {"connection": "Connection", "conn": "Connection", "con": "Connection", "cursor": "Cursor", "cur": "Cursor"}',
+    '# Ebenso wäre das Ergebnis von pd.read_sql(…) ohne Vorschläge: Für die Vorschläge gilt es als leeres DataFrame.',
+    'def _smu_tabellen(code, zeile):',
+    '    zeilen = code.split(chr(10))',
+    '    for i, z in enumerate(zeilen):',
+    '        if i + 1 != zeile:',
+    '            zeilen[i] = re.sub(r"^([ \\t]*\\w+[ \\t]*=[ \\t]*)(pd|pandas)\\.read_\\w+\\(.*\\)[ \\t]*$", r"\\1\\2.DataFrame()", z)',
+    '    return chr(10).join(zeilen)',
+    'def _smu_typen(code, zeile):',
+    '    if not re.search(r"(?m)^[ \\t]*import[ \\t]+sqlite3\\b", code):',
+    '        return code',
+    '    zeilen = code.split(chr(10))',
+    '    for i, z in enumerate(zeilen):',
+    '        kopf = re.match(r"([ \\t]*(?:async[ \\t]+)?def[ \\t]+\\w+[ \\t]*\\()(.*)", z)',
+    '        if i + 1 != zeile and kopf:',
+    '            zeilen[i] = kopf[1] + re.sub(r"(?<![\\w.])(connection|conn|con|cursor|cur)(?=[ \\t]*[,)=])", lambda m: m[1] + ": sqlite3." + _SMU_TYPEN[m[1]], kopf[2])',
+    '    return chr(10).join(zeilen)',
     'def _smu_skript(dateien_json, code):',
     '    import jedi',
+    '    # pandas und numpy am geladenen Modul auswerten: Der Quelltext braucht im Browser über eine halbe Minute',
+    '    jedi.settings.auto_import_modules = ["gi", "pandas", "numpy"]',
     '    _smu_dateien(dateien_json)',
     '    projekt = jedi.Project(wurzel, sys_path=[wurzel] + sys.path, smart_sys_path=False, load_unsafe_extensions=False)',
     '    return jedi.Script(code, path=os.path.join(wurzel, "test.py"), project=projekt, environment=jedi.api.environment.InterpreterEnvironment())',
     'def _smu_vorschlag(dateien_json, code, zeile, spalte):',
-    '    skript = _smu_skript(dateien_json, code)',
+    '    skript = _smu_skript(dateien_json, _smu_typen(_smu_tabellen(code, zeile), zeile))',
     '    namen = [[c.name, c.type] for c in skript.complete(zeile, spalte) if not c.name.startswith("__")]',
     '    return json.dumps(namen[:300])',
     'def _smu_signatur(dateien_json, code, zeile, spalte):',
-    '    signaturen = _smu_skript(dateien_json, code).get_signatures(zeile, spalte)',
+    '    signaturen = _smu_skript(dateien_json, _smu_typen(code, zeile)).get_signatures(zeile, spalte)',
     '    if not signaturen:',
     '        return "null"',
     '    s = signaturen[0]',
@@ -172,6 +195,8 @@
         })
         .then(function (py) {
           py.runPython(d.laeufer);
+          /* Schon beim Start importieren: Sonst zählt das beim ersten Ausführen gegen die Zeitgrenze */
+          if (wheels.indexOf('pandas') >= 0) py.runPython('import pandas');
           lauf = py.globals.get('_smu_lauf');
           vorschlag = py.globals.get('_smu_vorschlag');
           signatur = py.globals.get('_smu_signatur');
@@ -247,7 +272,7 @@
         return (mitJedi ? Promise.resolve(null) : Promise.all([entpacken('jedi'), entpacken('parso')])).then(function (pakete) {
           return new Promise(function (ok) {
             var id = ++nr + ':' + Math.random().toString(36).slice(2), arbeiter = w, frage = { id: id, pakete: pakete, dateien: JSON.stringify(dateien), code: code, zeile: zeile, spalte: spalte };
-            var uhr = setTimeout(function () { stopp(); ok(leer); }, 30000);
+            var uhr = setTimeout(function () { stopp(); ok(leer); }, 60000);
             arbeiter.addEventListener('message', function antwort(e) { if (e.data.id !== id) return; arbeiter.removeEventListener('message', antwort); clearTimeout(uhr); ok(e.data.erg); });
             frage[art] = true;
             arbeiter.postMessage(frage);

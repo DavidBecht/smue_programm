@@ -33,7 +33,8 @@ const pyTeile = Object.entries({
   stdlib: fs.readFileSync(path.join(__dirname, PY + 'python_stdlib.zip')), lock: R(PY + 'pyodide-lock.json'),
   jedi: fs.readFileSync(path.join(__dirname, 'vendor/jedi.zip')), parso: fs.readFileSync(path.join(__dirname, 'vendor/parso.zip')),
   /* Fertige Pyodide-Wheels (Dateiname und SHA-256 wie in pyodide-lock.json), nur für Aufgaben, die sie importieren */
-  numpy: wheel('numpy'), pillow: wheel('pillow')
+  numpy: wheel('numpy'), pillow: wheel('pillow'),
+  pandas: wheel('pandas'), 'python-dateutil': wheel('python-dateutil'), pytz: wheel('pytz'), six: wheel('six')
 }).map(([n, t]) => `<script type="text/plain" id="smu-py-${n}">${packen(t)}</script>`).join('\n');
 
 /* Code-Editor: CodeMirror 6, zu einem Skript gebündelt. Kommt nur in Schüler-Dateien mit Python-Aufgaben. */
