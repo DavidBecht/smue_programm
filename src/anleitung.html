@@ -126,7 +126,7 @@
 
     <h4>Unit-Test schreiben</h4>
     <p>Die Schüler sehen Programmcode mit einem Fehler, schreiben dazu einen Test mit <code>unittest</code> und führen ihn mit „▶ Test ausführen“ aus.</p>
-    <p>Die Aufgabe sieht aus wie eine kleine IDE: rechts der Dateibaum, oben Tabs, unten die Ausgabe. Ändern lässt sich nur <code>test.py</code>. Mit „Nebeneinander“ stehen Programmcode und Test gleichzeitig da, über jeder Hälfte ihr Tab mit dem Dateinamen. Beim Tippen erscheinen Vorschläge (Strg+Leertaste holt sie von Hand, Eingabe oder Tab übernimmt sie). Für Prüfungen kannst du sie je Frage abschalten.</p>
+    <p>Die Aufgabe sieht aus wie eine kleine IDE: rechts der Dateibaum, oben Tabs, unten die Ausgabe. Ändern lässt sich nur <code>test.py</code>. Mit „Nebeneinander“ stehen Programmcode und Test gleichzeitig da, über jeder Hälfte ihr Tab mit dem Dateinamen. Von selbst nebeneinander steht es nur bei breitem Bildschirm und wenn es Code zum Lesen gibt, nicht bei einer Datenbank als einziger zweiter Datei. Beim Tippen erscheinen Vorschläge (Strg+Leertaste holt sie von Hand, Eingabe oder Tab übernimmt sie). Für Prüfungen kannst du sie je Frage abschalten.</p>
     <p>Im Editor trägst du ein:</p>
     <ul>
       <li><b>Programmcode mit Fehler</b> und <b>Vorlage für den Test</b>: sehen die Schüler.</li>
@@ -140,12 +140,19 @@
     <h4>Punkte und Note nach der Abgabe</h4>
     <p>Ist „Punkte nach dem Ausführen zeigen“ an, wertet die Schüler-Datei die Aufgabe bei der Abgabe selbst aus. Das dauert einige Sekunden. Ergebnisseite und PDF zeigen dann Punkte und, mit Notenschlüssel, die Note. Ist die Option aus, steht dort „bewertet die Lehrkraft“, und eine Note gibt es für diesen Test noch nicht.</p>
     <p>„Abgaben prüfen“ führt den Code immer mit der Kontrolldatei neu aus. Weicht eine Punktzahl von der im Schüler-PDF ab, steht ein Hinweis dabei, und es gilt der nachgerechnete Wert.</p>
-    <h4>NumPy, Pillow und Bilder</h4>
-    <p>Importiert eine Python-Aufgabe <code>numpy</code> oder <code>PIL</code>, kommen diese Pakete in die Schüler-Datei (numpy rund 3 MB, Pillow rund 1 MB, der erste Start dauert dann etwas länger). Andere Pakete wie scipy oder matplotlib gibt es nicht.</p>
+    <h4>NumPy, Pillow, pandas und Bilder</h4>
+    <p>Importiert eine Python-Aufgabe <code>numpy</code>, <code>PIL</code> oder <code>pandas</code>, kommen diese Pakete in die Schüler-Datei (numpy rund 3 MB, Pillow rund 1 MB, pandas rund 7 MB mit seinen Hilfspaketen und numpy, der erste Start dauert dann etwas länger). Andere Pakete wie scipy oder matplotlib gibt es nicht.</p>
     <ul>
       <li><b>Bilder und Datendateien</b>: Mit „+ Dateien“ hängst du z. B. <code>frame_1.png</code> an. Die Datei liegt beim Ausführen neben dem Code, also <code>np.array(Image.open("frame_1.png"))</code> wie im Notebook. Sie wird nicht verkleinert, damit die Rechenergebnisse pixelgenau stimmen. Schüler sehen sie im Dateibaum als Bild.</li>
       <li><b>Bilder in der Ausgabe</b>: <code>zeige(feld)</code> zeigt ein Array als Bild (Werte 0 bis 255, oder True/False, oder 0 bis 1), <code>display(bild)</code> ein Pillow-Bild, auch mit <code>from IPython.display import display</code>. Sie erscheinen wie in Jupyter an ihrer Stelle zwischen der <code>print</code>-Ausgabe. In den Tests der Lehrkraft zeigen sie nichts an.</li>
       <li><b>Erwartete Ausgabe als Bild</b>: Das Bild der Frage (wie bei allen Fragen) mit Markdown-Text „Erwartete Ausgabe“ darüber.</li>
+    </ul>
+    <h4>Datenbanken mit sqlite3 und pandas</h4>
+    <p>Mit „+ Dateien“ lässt sich auch eine SQLite-Datei (<code>.db</code>) anhängen. Sie liegt bei jedem Ausführen und bei jedem Test <b>frisch</b> neben dem Code. Änderungen der Schüler wirken sich also weder auf die nächste Aufgabe noch auf die Tests aus, die Aufgaben sind unabhängig voneinander lösbar. Im Dateibaum ist die Datei nur lesbar. <code>sqlite3</code> gehört zu Python, <code>pandas.read_sql(sql, connection)</code> gibt eine Tabelle als DataFrame aus.</p>
+    <ul>
+      <li><b>Aufgabe als Funktion:</b> Die Vorlage gibt eine Funktion vor, etwa <code>def aufgabe(connection)</code>, und einen Block <code>if __name__ == "__main__":</code> zum Ausprobieren. Die Tests rufen nur die Funktion auf, mit einer frischen Kopie der Datenbank.</li>
+      <li><b>Teilpunkte:</b> Es zählt der Anteil bestandener Tests. Teile deshalb die Prüfung in mehrere kleine Tests, zum Beispiel einen je eingefügter Zeile und je einen für „gespeichert“ (<code>commit()</code>).</li>
+      <li><b>Vorschläge:</b> Für <code>connection</code> und <code>cursor</code> als Parameter, für <code>sqlite3.</code> und <code>pd.</code> sowie für ein mit <code>pd.read_sql(…)</code> gelesenes DataFrame gibt es Vorschläge. Das erste Mal dauert es einige Sekunden, weil Python im Browser erst startet. Nicht vorgeschlagen werden SQL-Wörter in Texten.</li>
     </ul>
     <p class="hinweis">Lies die Abgaben trotzdem: Wer sich mit Python gut auskennt, kann ein automatisches Ergebnis austricksen, zum Beispiel indem ein Test den Quelltext vergleicht, statt das Verhalten zu prüfen, oder indem Code <code>unittest</code> verändert.</p>
 

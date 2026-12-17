@@ -382,6 +382,14 @@ module.exports = async function () {
     l.stopp();
     return r.join('|');
   }));
+  await fall('ÄK-PD04', 'Angehängte Dateien (z. B. eine Datenbank) liegen bei jedem Lauf frisch da: Änderungen des einen Laufs sieht der nächste nicht', '1|1|1', () => p.evaluate(async () => {
+    const l = window.SMU_PYRUN.neu(), r = [];
+    const dateien = { 'daten.txt': { b64: btoa('a') } };
+    const code = 'open("daten.txt", "a").write("x")\nprint(len(open("daten.txt").read()) - 1)\n';
+    for (let i = 0; i < 3; i++) r.push((await l.lauf(dateien, code, true)).ausgabe.trim());
+    l.stopp();
+    return r.join('|');
+  }));
   await fall('ÄK-MD01', 'Markdown im Fragetext: Überschrift, fett, Code, Liste und gefärbter Python-Block; __init__ bleibt', 'Verdoppeln|verdopple(x)|verdopple(2),__init__|2|true', async () => {
     const { m, f } = await vorschau(basis({ questions: [codeFrage({ vervoll: false })] }));
     const t = f.locator('.frage.md').first();
