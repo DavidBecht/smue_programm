@@ -173,7 +173,7 @@ module.exports = async function () {
   const anleitung = async () => { const p = await master(ctx, basis()); const t = await p.textContent('#anleitung'); await p.close(); return t; };
   await fall('ÄK-DO03', 'Anleitung: nur die HTML-Datei für Schüler, Kontrolldatei erklärt', 'true', async () => { const t = await anleitung(); return String(/Wer bekommt sie\?/.test(t) && /nur die HTML-Datei/.test(t) && /Was steckt in der Kontrolldatei\?/.test(t)); });
   await fall('ÄK-DO04', 'Anleitung beschreibt Überspringen, Abgabe-Stufen, Unterlagen und Protokolleinträge', 'true', async () => {
-    const t = await anleitung(); return String(['Eine Frage pro Seite und Überspringen', 'Was Schüler nach der Abgabe sehen', 'Unterlagen (PDF) im Test', 'versucht, gesperrt', 'vermutlich Strg+Alt+Entf'].every(w => t.includes(w)));
+    const t = await anleitung(); return String(['Eine Frage pro Seite und Überspringen', 'Was Schüler nach der Abgabe sehen', 'Unterlagen (PDF oder HTML) im Test', 'versucht, gesperrt', 'vermutlich Strg+Alt+Entf'].every(w => t.includes(w)));
   });
   await ctx.close();
 };
